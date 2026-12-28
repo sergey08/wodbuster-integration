@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1 (2026-12-28)
+
+Marketplace metadata fix, no functional changes: `hacs.json` now
+declares the minimum Home Assistant version (2026.11.0) and hides the
+default branch so published releases are offered instead of commits.
+
+Corrección de metadatos del Marketplace, sin cambios funcionales:
+`hacs.json` declara ahora la versión mínima de Home Assistant
+(2026.11.0) y oculta la rama por defecto para que se ofrezcan las
+versiones publicadas y no los commits.
+
 ## 0.1.0 (2026-12-28)
 
 First stable release. Same code as 0.1.0-beta.9, which was validated

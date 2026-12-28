@@ -1,6 +1,8 @@
 {
   "name": "WodBuster",
+  "homeassistant": "2026.11.0",
   "render_readme": true,
   "zip_release": true,
-  "filename": "wodbuster.zip"
+  "filename": "wodbuster.zip",
+  "hide_default_branch": true
 }
