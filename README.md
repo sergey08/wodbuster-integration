@@ -182,7 +182,7 @@ o con este YAML, listo para pegar:
 
 ```yaml
 type: custom:wodbuster-card
-# title: My gym  # optional; defaults to your gym's name
+# title: Mi gimnasio  # opcional; por defecto, el nombre de tu gimnasio
 show_attendees: true
 show_auto_toggle: true
 ```
