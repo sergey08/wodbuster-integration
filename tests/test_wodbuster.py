@@ -8,6 +8,8 @@ import asyncio
 import importlib.util
 import json
 import pathlib
+import shutil
+import subprocess
 import sys
 import types
 import unittest
@@ -421,6 +423,46 @@ class PastClassTest(unittest.TestCase):
         init = (PKG / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("gym_class.is_past(now)", init)
         self.assertIn("has already started or finished", init)
+
+
+class CardDefaultDayTest(unittest.TestCase):
+    def _default(self, days, today):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        start = card.index("function wbDefaultDate")
+        end = card.index("\n}\n", start) + 3
+        script = card[start:end] + f"""
+const days = {json.dumps(days)}.map(([date, published, n]) =>
+  ({{ date, published, classes: Array(n).fill({{}}) }}));
+console.log(wbDefaultDate(days, {json.dumps(today)}));
+"""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        out = subprocess.run([node, "-e", script], capture_output=True,
+                             text=True, check=True)
+        return out.stdout.strip()
+
+    def test_opens_on_today_not_monday(self):
+        week = [("2026-12-28", True, 17), ("2026-12-29", True, 18),
+                ("2026-12-30", True, 18), ("2027-01-03", True, 0)]
+        self.assertEqual(self._default(week, "2026-12-30"), "2026-12-30")
+
+    def test_sunday_stays_opening_day_with_next_week_visible(self):
+        days = [("2027-01-03", True, 0), ("2027-01-04", True, 18),
+                ("2027-01-05", True, 18)]
+        self.assertEqual(self._default(days, "2027-01-03"), "2027-01-03")
+
+    def test_next_week_only_opens_first_day_with_classes(self):
+        days = [("2027-01-04", True, 0), ("2027-01-05", True, 18),
+                ("2027-01-06", True, 18)]
+        self.assertEqual(self._default(days, "2027-01-03"), "2027-01-05")
+
+    def test_hand_picked_day_survives_refresh(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn("this._userSelectedDate = el.dataset.date;", card)
+        self.assertIn(
+            "this._selectedDate = this._userSelectedDate || wbDefaultDate(days, todayIso);",
+            card)
 
 
 class RepoFilesTest(unittest.TestCase):

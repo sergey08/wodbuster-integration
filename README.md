@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.5** — public beta. Sign-in, agenda, card and manual
+**Version 0.1.0-beta.6** — public beta. Sign-in, agenda, card and manual
 booking and cancellation validated against a real account.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
@@ -58,7 +58,11 @@ show_attendees: true
 show_auto_toggle: true
 ```
 
-The card shows the week agenda with classes, slots and attendee photos.
+The card opens on today, not Monday: on Sunday afternoon, when next
+week is already visible, it still opens on Sunday. If today is not in
+the agenda shown, it opens on the first future day with published
+classes. A day you pick by hand stays picked across refreshes. The
+card shows the week agenda with classes, slots and attendee photos.
 Tap a free slot (or **Book**) to sign up by hand, **Cancel booking** to
 leave a class you are in, and **Notify me** on a full class for the
 waiting list. Manual booking comes first: automatic booking stays off
@@ -98,7 +102,7 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.5** — beta pública. Acceso, agenda, tarjeta y
+**Versión 0.1.0-beta.6** — beta pública. Acceso, agenda, tarjeta y
 reserva y cancelación manuales validados contra una cuenta real.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
@@ -163,8 +167,12 @@ show_attendees: true
 show_auto_toggle: true
 ```
 
-La tarjeta enseña la agenda de la semana con clases, huecos y fotos de
-los apuntados. Toca un hueco libre (o **Apuntarme**) para apuntarte a
+La tarjeta abre en el día de hoy, no el lunes: el domingo por la
+tarde, cuando ya se ve la semana siguiente, sigue abriendo en el
+domingo. Si hoy no está en la agenda mostrada, abre en el primer día
+futuro con clases publicadas. Un día que elijas a mano se queda
+elegido entre refrescos. La tarjeta enseña la agenda de la semana con
+clases, huecos y fotos de los apuntados. Toca un hueco libre (o **Apuntarme**) para apuntarte a
 mano, **Borrar reserva** para salir de una clase en la que estás y
 **Avísame** en una clase llena para la lista de espera. Primero lo
 manual: la reserva automática sigue apagada hasta que la enciendas con

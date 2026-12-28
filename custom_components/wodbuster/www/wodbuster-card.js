@@ -59,6 +59,23 @@ const WB_I18N = {
   },
 };
 
+// Day the card opens on: today when it is on screen (Sunday stays the
+// opening day even when next week is already visible on Sunday
+// afternoon). If today is not in the agenda, the first future day
+// with published classes, then the first future day, then the last
+// day shown. Only the opening day: a day picked by hand is kept
+// across refreshes.
+function wbDefaultDate(days, todayIso) {
+  if (!days.length) return null;
+  const today = days.find((d) => d.date === todayIso);
+  if (today) return today.date;
+  const future = days.filter((d) => d.date > todayIso);
+  const withClasses = future.find((d) => d.published && d.classes && d.classes.length);
+  if (withClasses) return withClasses.date;
+  if (future.length) return future[0].date;
+  return days[days.length - 1].date;
+}
+
 function wbLang(hass) {
   const lang = (hass && hass.language) || "en";
   return WB_I18N[lang.slice(0, 2)] ? lang.slice(0, 2) : "en";
@@ -69,7 +86,8 @@ class WodBusterCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._config = {};
-    this._selectedDate = null; // survives sensor updates
+    this._selectedDate = null;
+    this._userSelectedDate = null; // set only by tapping a day
     this._busy = new Set();
   }
 
@@ -220,10 +238,14 @@ class WodBusterCard extends HTMLElement {
     const days = this._days();
     const today = new Date();
     const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    if (!this._selectedDate || !days.some((d) => d.date === this._selectedDate)) {
-      const upcoming = days.find((d) => d.date >= todayIso);
-      this._selectedDate = upcoming ? upcoming.date : (days[0] && days[0].date);
+    if (this._userSelectedDate && !days.some((d) => d.date === this._userSelectedDate)) {
+      this._userSelectedDate = null; // picked day left the agenda (week rollover)
     }
+    // Without a hand-picked day the card follows today on every
+    // render, so a dashboard left open overnight, or one that first
+    // rendered with only part of the week loaded, never stays stuck
+    // on Monday. A hand-picked day survives refreshes.
+    this._selectedDate = this._userSelectedDate || wbDefaultDate(days, todayIso);
     const selected = days.find((d) => d.date === this._selectedDate);
     const showAttendees = this._config.show_attendees !== false;
     const auto = this._config.show_auto_toggle === false ? null : this._autoSwitch();
@@ -319,6 +341,7 @@ class WodBusterCard extends HTMLElement {
       </ha-card>`;
     this.shadowRoot.querySelectorAll(".day").forEach((el) => {
       el.addEventListener("click", () => {
+        this._userSelectedDate = el.dataset.date;
         this._selectedDate = el.dataset.date;
         this._render();
       });

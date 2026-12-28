@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.0-beta.6 (2026-12-28)
+
+The card opens on today, not Monday. Without a hand-picked day it now
+follows today on every render, so a dashboard left open overnight, or
+one that first rendered with only part of the week loaded, no longer
+stays stuck on Monday. On Sunday afternoon, with next week already
+visible, it still opens on Sunday. If today is not in the agenda
+shown, it opens on the first future day with published classes, then
+the first future day. A day picked by hand stays picked across
+refreshes.
+
+La tarjeta abre en el día de hoy, no el lunes. Sin un día elegido a
+mano ahora sigue a hoy en cada refresco, así que un panel abierto
+toda la noche, o uno que cargó primero solo parte de la semana, ya no
+se queda en el lunes. El domingo por la tarde, con la semana
+siguiente ya visible, sigue abriendo en el domingo. Si hoy no está en
+la agenda mostrada, abre en el primer día futuro con clases
+publicadas y, si no, en el primer día futuro. Un día elegido a mano
+se queda elegido entre refrescos.
+
 ## 0.1.0-beta.5 (2026-12-28)
 
 Past classes are read-only. Manual booking and cancellation from the
