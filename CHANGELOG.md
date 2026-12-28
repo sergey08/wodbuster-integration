@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.0-beta.7 (2026-12-28)
+
+Restarting Home Assistant no longer signs in again. The
+remembered-device session (cookie and member token) is persisted in
+Home Assistant's private storage, per config entry, and reused on
+startup and polling; a full password login only happens when there
+is no saved session or WodBuster rejects it, and a rotated cookie is
+saved too. That fresh login on every restart is what made WodBuster
+email "Nuevo inicio de sesión en tu cuenta". The password stays only
+in the config entry, and removing the entry deletes the saved
+session. One last sign-in email can still arrive on the first start
+after updating, while the session is saved for the first time.
+Includes beta.6: the card opens on today, not Monday.
+
+Reiniciar Home Assistant ya no inicia sesión de nuevo. La sesión de
+dispositivo recordado (cookie y token de socio) se guarda en el
+almacenamiento privado de Home Assistant, por entrada, y se
+reutiliza al arrancar y en los sondeos; solo se entra con la
+contraseña cuando no hay sesión guardada o WodBuster la rechaza, y
+una cookie rotada también se guarda. Ese inicio nuevo en cada
+reinicio era lo que hacía que WodBuster mandara el correo «Nuevo
+inicio de sesión en tu cuenta». La contraseña se queda solo en la
+entrada de configuración, y borrar la entrada borra la sesión
+guardada. Puede llegar un último correo en el primer arranque tras
+actualizar, mientras la sesión se guarda por primera vez. Incluye la
+beta.6: la tarjeta abre en el día de hoy, no el lunes.
+
 ## 0.1.0-beta.6 (2026-12-28)
 
 The card opens on today, not Monday. Without a hand-picked day it now

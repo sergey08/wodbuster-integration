@@ -25,6 +25,12 @@ class WodBusterCoordinator(DataUpdateCoordinator):
         self.api = api
         self._store = Store(hass, 1, f"{DOMAIN}.manual_cancellations.{entry.entry_id}",
                             private=True, atomic_writes=True)
+        # Remembered-device session, private per entry: reusing it on
+        # restart avoids a fresh password login, which WodBuster
+        # emails the member about as a new sign-in.
+        self._session_store = Store(
+            hass, 1, f"{DOMAIN}.session.{entry.entry_id}",
+            private=True, atomic_writes=True)
         self.manual_cancellations = set()
         self._auto_running = False
         self._warned = set()
@@ -37,7 +43,12 @@ class WodBusterCoordinator(DataUpdateCoordinator):
     def rule(self):
         return AutoRule.from_options(self.entry.options)
 
+    async def _async_save_session(self, session):
+        await self._session_store.async_save(session or {})
+
     async def async_load_store(self):
+        saved_session = await self._session_store.async_load()
+        self.api.restore_session(saved_session, self._async_save_session)
         data = await self._store.async_load() or {}
         today = dt_util.now().date().isoformat()
         self.manual_cancellations = {

@@ -392,6 +392,55 @@ class FreshInstanceTest(unittest.TestCase):
         self.assertNotIn(None, captured["params"].values())
 
 
+class SavedSessionTest(unittest.TestCase):
+    """Restarting HA must reuse the session, not sign in again.
+
+    A fresh password login makes WodBuster email the member
+    "Nuevo inicio de sesión en tu cuenta" on every HA restart.
+    """
+
+    def _api(self):
+        return api.WodBusterApi(None, "user@example.com", "secret",
+                                "mybox.wodbuster.com")
+
+    def test_restored_session_skips_login(self):
+        client = self._api()
+        saved = {"auth": "cookie-value", "idu": "a" * 32,
+                 "box": "mybox.wodbuster.com"}
+        self.assertTrue(client.restore_session(saved))
+
+        async def fail_login():
+            raise AssertionError("login must not run with a saved session")
+
+        client.async_login = fail_login
+        asyncio.run(client._ensure_session())
+        self.assertEqual(client.export_session(), saved)
+        self.assertNotIn("secret", str(client.export_session()))
+
+    def test_malformed_saved_session_is_ignored(self):
+        for saved in (None, {}, {"auth": "", "idu": "a" * 32},
+                      {"auth": "x", "idu": "not-hex"},
+                      {"auth": "x", "idu": "a" * 32,
+                       "box": "other.wodbuster.com"}):
+            client = self._api()
+            self.assertFalse(client.restore_session(saved), saved)
+            self.assertIsNone(client.export_session())
+
+    def test_login_saves_session_via_callback(self):
+        client = self._api()
+        saved = []
+
+        async def record(session):
+            saved.append(session)
+
+        client.restore_session(None, record)
+        client._auth = "fresh-cookie"
+        client._idu = "b" * 32
+        asyncio.run(client._notify_session_changed())
+        self.assertEqual(saved, [{"auth": "fresh-cookie", "idu": "b" * 32,
+                                  "box": "mybox.wodbuster.com"}])
+
+
 class PastClassTest(unittest.TestCase):
     def _class(self, day, at=time(14, 15), state="Inscribible"):
         return models.GymClass(id="7", day=day, start=at, activity="TORSO",

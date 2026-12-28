@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.6** — public beta. Sign-in, agenda, card and manual
+**Version 0.1.0-beta.7** — public beta. Sign-in, agenda, card and manual
 booking and cancellation validated against a real account.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
@@ -81,8 +81,13 @@ the polling interval (5 minutes on Sunday afternoon).
 - Many gyms only allow booking the current week. The integration polls
   Monday to Sunday of the current week, plus next week from Sunday noon
   so it can catch the opening.
-- Failed logins are limited by WodBuster. The integration logs in once,
-  keeps the session cookie and only logs in again when it expires.
+- Failed logins are limited by WodBuster. The integration logs in once
+  and persists the remembered-device session in Home Assistant's
+  private storage, per config entry, so restarting Home Assistant
+  reuses it instead of signing in again — a fresh sign-in is what
+  makes WodBuster email you about a new login. It only signs in with
+  the password again when the saved session expires or is rejected.
+  The password itself stays only in the config entry.
 - If a challenge (for example Cloudflare) blocks a request, the
   integration stops and reports it instead of retrying.
 
@@ -102,7 +107,7 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.6** — beta pública. Acceso, agenda, tarjeta y
+**Versión 0.1.0-beta.7** — beta pública. Acceso, agenda, tarjeta y
 reserva y cancelación manuales validados contra una cuenta real.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
@@ -193,8 +198,13 @@ el domingo por la tarde).
   integración consulta de lunes a domingo de la semana actual, y la
   siguiente desde el domingo a mediodía para pillar la apertura.
 - WodBuster limita los intentos fallidos de acceso. La integración
-  entra una vez, guarda la cookie de sesión y solo vuelve a entrar
-  cuando caduca.
+  entra una vez y guarda la sesión de dispositivo recordado en el
+  almacenamiento privado de Home Assistant, por entrada, así que al
+  reiniciar Home Assistant la reutiliza en vez de iniciar sesión de
+  nuevo, que es lo que hace que WodBuster te mande el correo de nuevo
+  inicio de sesión. Solo vuelve a entrar con la contraseña cuando la
+  sesión guardada caduca o es rechazada. La contraseña se queda solo
+  en la entrada de configuración.
 - Si un reto (por ejemplo Cloudflare) bloquea una petición, la
   integración se detiene y lo avisa en vez de reintentar.
 

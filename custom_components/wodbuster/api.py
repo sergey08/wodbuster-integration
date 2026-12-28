@@ -471,7 +471,15 @@ def login_rejected(parsed, final_url):
 
 
 class WodBusterApi:
-    """Member session client. One login, cached cookie + idu, re-login once."""
+    """Member session client. One login, cached cookie + idu, re-login once.
+
+    The session cookie + idu can be persisted by the caller (the
+    coordinator's private Store) and restored on the next start, so
+    restarting Home Assistant reuses the remembered-device session
+    instead of a fresh password login, which WodBuster reports to
+    the member by email as a new sign-in. A full login only happens
+    when there is no saved session or WodBuster rejects it.
+    """
 
     def __init__(self, session, email, password, box=None):
         self._session = session  # aiohttp ClientSession owned by HA
@@ -480,6 +488,52 @@ class WodBusterApi:
         self.box = parse_box(box) if box else None
         self._auth = None
         self._idu = None
+        self._session_changed = None  # async callback(exported session or None)
+
+    def restore_session(self, saved, session_changed=None):
+        """Reuse a persisted session; return True when it was usable.
+
+        ``saved`` is what export_session returned on a previous run.
+        Anything malformed is ignored, never logged: the next request
+        then does one full login and saves the fresh session.
+        """
+        self._session_changed = session_changed
+        if not isinstance(saved, dict):
+            return False
+        auth = saved.get("auth")
+        idu = saved.get("idu")
+        box = saved.get("box")
+        if not isinstance(auth, str) or not auth or len(auth) > 4096:
+            return False
+        if not isinstance(idu, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", idu):
+            return False
+        try:
+            saved_box = parse_box(box) if box else None
+        except ConfigError:
+            return False
+        if self.box and saved_box and saved_box != self.box:
+            return False
+        self.box = self.box or saved_box
+        self._auth = auth
+        self._idu = idu
+        _LOGGER.debug("WodBuster: reusing saved session for %s", self.box)
+        return True
+
+    def export_session(self):
+        """Session to persist, or None. Never includes the password."""
+        if not self._auth or not self._idu:
+            return None
+        return {"auth": self._auth, "idu": self._idu, "box": self.box}
+
+    async def _notify_session_changed(self):
+        if self._session_changed is None:
+            return
+        try:
+            await self._session_changed(self.export_session())
+        except Exception as err:  # persistence must not break polling
+            _LOGGER.warning(
+                "WodBuster: could not save session (%s); "
+                "next restart will sign in again", type(err).__name__)
 
     @property
     def base_url(self):
@@ -568,6 +622,7 @@ class WodBusterApi:
         # Verify against a real handler before declaring success.
         await self.async_load_day(date.today())
         _LOGGER.debug("WodBuster login verified for %s", self.box)
+        await self._notify_session_changed()
         return self.box
 
     async def _authenticate(self, client):
@@ -784,11 +839,18 @@ class WodBusterApi:
         except aiohttp.ClientError as err:
             raise Unreachable("platform is unreachable") from err
         self._check_challenge(response)
+        rotated = response.cookies.get(".WBAuth") if hasattr(response, "cookies") else None
+        if rotated is not None and rotated.value and rotated.value != self._auth:
+            self._auth = rotated.value
+            await self._notify_session_changed()
         media = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if response.status == 200 and media == "text/html" and b"401.2" in body_bytes:
             if retry_login:
+                _LOGGER.debug(
+                    "WodBuster: saved session rejected, signing in again")
                 self._auth = None
                 self._idu = None
+                await self._notify_session_changed()
                 await self.async_login()
                 # Params were built with the old idu; refresh it.
                 params = {k: (self._idu if k in ("idu", "id") else v)
