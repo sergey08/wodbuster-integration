@@ -200,6 +200,48 @@ class BoxTest(unittest.TestCase):
         self.assertFalse(api.login_rejected(
             remember, "https://wodbuster.com/account/confiar.aspx"))
 
+    def test_login_rejected_needs_positive_evidence(self):
+        # A stray password field is not a rejection.
+        stray = api._parse_page(
+            '<form method="post"><input type="password" name="p"></form>')
+        self.assertFalse(api.login_rejected(
+            stray, "https://wodbuster.com/account/login.aspx"))
+        self.assertFalse(api.login_rejected(
+            stray, "https://wodbuster.com/account/confiar.aspx"))
+        # The exact login form again from login.aspx is a rejection.
+        form = api._parse_page(
+            '<form method="post">'
+            f'<input type="text" name="{api.EMAIL_FIELD}">'
+            f'<input type="password" name="{api.PASSWORD_FIELD}">'
+            "</form>")
+        self.assertTrue(api.login_rejected(
+            form, "https://wodbuster.com/account/login.aspx"))
+        self.assertFalse(api.login_rejected(
+            form, "https://wodbuster.com/account/roadtobox.aspx"))
+
+    def test_email_normalised_like_the_app(self):
+        self.assertEqual(
+            api.normalise_email("  IvanJBailon@Gmail.com "),
+            "ivanjbailon@gmail.com")
+
+    def test_form_defaults_sent_like_a_browser(self):
+        parsed = api._parse_page(
+            '<form method="post" action="/account/login.aspx">'
+            '<input type="hidden" name="__VIEWSTATE" value="v">'
+            '<input type="checkbox" name="remember" value="1" checked>'
+            '<input type="checkbox" name="news" value="1">'
+            '<input type="radio" name="lang" value="es" checked>'
+            '<input type="radio" name="lang" value="en">'
+            '<select name="box"><option value="a">A</option>'
+            '<option value="b" selected>B</option></select>'
+            '<input type="text" name="prefill" value="x">'
+            "</form>")
+        body = api.build_form_body(parsed.forms[0], {"extra": "y"})
+        for pair in ("__VIEWSTATE=v", "remember=1", "lang=es",
+                     "box=b", "prefill=x", "extra=y"):
+            self.assertIn(pair, body)
+        self.assertNotIn("news=", body)
+
     def test_form_body_is_urlencoded(self):
         form = {"hidden": {"__VIEWSTATE": "a+b/c=", "__EVENTVALIDATION": "x y"}}
         body = api.build_form_body(form, {api.EMAIL_FIELD: "a@b.es"})

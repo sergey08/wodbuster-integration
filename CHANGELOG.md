@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.0-beta.3 (2026-12-28)
+
+Sign-in, second round: with correct credentials the setup reported a
+wrong email or password. The remember-device page is now answered
+before any rejection check, and "wrong email or password" needs
+positive evidence (rejection phrase, attempts-left counter, or the
+exact login form again from the login page); anything else is a
+connection problem with the step, HTTP status and final page logged
+without personal data. The email is lowercased as the app does, form
+default values are posted back like a browser, cookies are sent
+verbatim instead of quoted, and sign-in presents a desktop browser
+instead of a mobile one.
+
+Acceso, segunda ronda: con las credenciales correctas la
+configuración informó de correo o contraseña incorrectos. La página
+de recordar dispositivo se responde ahora antes de cualquier
+comprobación de rechazo, y «correo o contraseña incorrectos» exige
+pruebas (frase de rechazo, contador de intentos restantes o el
+formulario exacto de acceso de nuevo desde la página de acceso);
+cualquier otra cosa es un problema de conexión, con el paso, el
+código HTTP y la página final registrados sin datos personales. El
+correo se pasa a minúsculas como hace la aplicación, los valores por
+defecto del formulario se devuelven como hace un navegador, las
+cookies se envían tal cual sin entrecomillar y el acceso se presenta
+como navegador de escritorio en vez de móvil.
+
 ## 0.1.0-beta.2 (2026-12-28)
 
 Login fixes after the first real setup attempt returned a generic

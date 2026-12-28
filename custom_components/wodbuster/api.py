@@ -64,9 +64,12 @@ SECONDS_PER_DAY = 86400
 # A plain Python/aiohttp User-Agent can trip bot rules on the platform;
 # present as a regular browser, like the app's WebView does.
 BROWSER_HEADERS = {
+    # Desktop UA: a mobile UA can be served the app-oriented variant
+    # of the login (device-trust interstitials) instead of the plain
+    # web form the CLI posts to.
     "User-Agent": (
-        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     ),
     "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
     "Accept-Language": "es-ES,es;q=0.9,en;q=0.7",
@@ -194,10 +197,26 @@ def parse_box_choices(html, page_url):
 
 
 def build_form_body(form, extra):
-    """URL-encoded ASP.NET postback body (never multipart)."""
+    """URL-encoded ASP.NET postback body (never multipart).
+
+    Includes the form's own default field values (checked boxes and
+    radios, selected options, prefilled inputs) like a browser does;
+    posting only hidden fields plus credentials drops any default the
+    server expects back.
+    """
     payload = dict(form["hidden"])
+    payload.update(form.get("defaults", {}))
     payload.update(extra)
     return urlencode(payload)
+
+
+def normalise_email(email):
+    """Email as the platform stores it: trimmed and lowercased.
+
+    The app lowercases the address; posting it with the capitals the
+    user typed can be rejected as a different account.
+    """
+    return (email or "").strip().casefold()
 
 
 def is_platform_url(url):
@@ -370,7 +389,8 @@ class _FormParser(HTMLParser):
         if name == "form":
             self._form = {"action": attr.get("action", ""),
                           "method": attr.get("method", "get").strip().lower(),
-                          "hidden": {}, "fields": {}, "options": {}}
+                          "hidden": {}, "fields": {}, "options": {},
+                          "defaults": {}}
             self.forms.append(self._form)
             return
         if self._form is None or "disabled" in attr:
@@ -381,7 +401,10 @@ class _FormParser(HTMLParser):
                 self._form["fields"][self._select] = ("select", "")
             return
         if name == "option" and self._select:
-            self._form["options"].setdefault(self._select, set()).add(attr.get("value", ""))
+            value = attr.get("value", "")
+            self._form["options"].setdefault(self._select, set()).add(value)
+            if "selected" in attr or self._select not in self._form["defaults"]:
+                self._form["defaults"][self._select] = value
             return
         if name in ("input", "button"):
             field = attr.get("name", "")
@@ -391,6 +414,12 @@ class _FormParser(HTMLParser):
             value = attr.get("value", "")
             if ftype == "hidden":
                 self._form["hidden"][field] = value
+            elif ftype in ("checkbox", "radio"):
+                if "checked" in attr:
+                    self._form["defaults"][field] = value or "on"
+            elif ftype not in ("submit", "button", "image", "file", "password") \
+                    and "value" in attr:
+                self._form["defaults"][field] = value
             self._form["fields"][field] = (ftype, value)
             self._form["options"].setdefault(field, set()).add(value)
 
@@ -421,14 +450,24 @@ def _has_password_field(forms):
 
 
 def login_rejected(parsed, final_url):
-    """True when the page after the login POST means bad credentials."""
-    if _has_password_field(parsed.forms):
-        return True
-    if urlsplit(final_url).path.lower().endswith("/login.aspx"):
-        return True
+    """True only with positive evidence the credentials were rejected.
+
+    A rejection phrase or an attempts-left counter, or the exact
+    login form served again from login.aspx. Any other password
+    field (a header mini-form, a device-trust or box-choice page)
+    is not evidence: those fall through to cannot_connect with the
+    step logged, instead of telling the user their password is wrong.
+    """
     text = parsed.visible_text.lower()
-    return any(phrase in text for phrase in REJECTED_PHRASES) \
-        or ATTEMPTS_PATTERN.search(text) is not None
+    if any(phrase in text for phrase in REJECTED_PHRASES) \
+            or ATTEMPTS_PATTERN.search(text) is not None:
+        return True
+    if not urlsplit(final_url).path.lower().endswith("/login.aspx"):
+        return False
+    return any(
+        EMAIL_FIELD in form["fields"]
+        and form["fields"].get(PASSWORD_FIELD, ("", ""))[0] == "password"
+        for form in parsed.forms)
 
 
 class WodBusterApi:
@@ -436,7 +475,7 @@ class WodBusterApi:
 
     def __init__(self, session, email, password, box=None):
         self._session = session  # aiohttp ClientSession owned by HA
-        self._email = email
+        self._email = normalise_email(email)
         self._password = password
         self.box = parse_box(box) if box else None
         self._auth = None
@@ -496,7 +535,13 @@ class WodBusterApi:
         """Log in, detect the box when needed and verify the session."""
         if not self._email.strip() or not self._password:
             raise ConfigError("email or password is missing")
-        jar = aiohttp.CookieJar(unsafe=False)
+        try:
+            # Send cookie values verbatim like httpx/the browser:
+            # aiohttp otherwise quotes values with special characters,
+            # which can lose the ASP.NET session between GET and POST.
+            jar = aiohttp.CookieJar(unsafe=False, quote_cookie=False)
+        except TypeError:  # very old aiohttp
+            jar = aiohttp.CookieJar(unsafe=False)
         timeout = aiohttp.ClientTimeout(total=20)
         async with aiohttp.ClientSession(
                 cookie_jar=jar, timeout=timeout,
@@ -557,27 +602,35 @@ class WodBusterApi:
         if auth:
             _LOGGER.debug("WodBuster login: session cookie issued")
             return auth
-        parsed = _parse_page(await after.text(errors="replace"))
-        if login_rejected(parsed, str(after.url)):
-            match = ATTEMPTS_PATTERN.search(parsed.visible_text)
-            _LOGGER.warning(
-                "WodBuster login rejected the email/password "
-                "(attempts left: %s)",
-                match.group(1) if match else "unknown")
-            raise LoginRejected(attempts_left=int(match.group(1)) if match else None)
+        body = await after.text(errors="replace")
+        parsed = _parse_page(body)
+        # The remember-device page is a post-login intermediate, never
+        # a rejection, even if it carries a password field elsewhere.
         remember = None
         for candidate in parsed.forms:
             if candidate["method"] == "post" \
                     and REMEMBER_CHOICE in candidate["options"].get(REMEMBER_FIELD, set()):
                 remember = candidate
                 break
+        if remember is None and login_rejected(parsed, str(after.url)):
+            match = ATTEMPTS_PATTERN.search(parsed.visible_text)
+            _LOGGER.warning(
+                "WodBuster login rejected the email/password at %s%s "
+                "(HTTP %s, title: %r, attempts left: %s)",
+                urlsplit(str(after.url)).hostname,
+                urlsplit(str(after.url)).path, after.status,
+                page_title(body)[:80],
+                match.group(1) if match else "unknown")
+            raise LoginRejected(attempts_left=int(match.group(1)) if match else None)
         if remember is None:
             _LOGGER.warning(
                 "WodBuster login: unexpected page after login at %s%s "
-                "(title: %r, cookie names: %s)",
+                "(HTTP %s, title: %r, password field: %s, "
+                "cookie names: %s)",
                 urlsplit(str(after.url)).hostname,
-                urlsplit(str(after.url)).path,
-                page_title(await after.text(errors="replace"))[:80],
+                urlsplit(str(after.url)).path, after.status,
+                page_title(body)[:80],
+                _has_password_field(parsed.forms),
                 sorted({c.key for c in client.cookie_jar}))
             raise UnexpectedResponse("unexpected page after login")
         _LOGGER.debug("WodBuster login: answering remember-device form")

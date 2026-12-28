@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.2** — public beta, not yet validated against a real account.
+**Version 0.1.0-beta.3** — public beta, not yet validated against a real account.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
@@ -79,7 +79,7 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.2** — beta pública, aún sin validar contra una cuenta real.
+**Versión 0.1.0-beta.3** — beta pública, aún sin validar contra una cuenta real.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
 WodBuster. Usa tu cuenta de socio y los mismos endpoints web que la
