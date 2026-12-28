@@ -1,5 +1,10 @@
 # Changelog
 
+Las notas de versión se publican solo en español (decisión de Iván,
+28-12-2026: WodBuster se usa prácticamente solo en España; el README
+queda solo en inglés). Las entradas anteriores bilingües se conservan
+como histórico.
+
 ## 0.1.1 (2026-12-28)
 
 Marketplace metadata fix, no functional changes: `hacs.json` now
