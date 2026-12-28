@@ -3,19 +3,26 @@
     "step": {
       "user": {
         "title": "Entrar en WodBuster",
-        "description": "Usa el correo y la contraseña de la aplicación de WodBuster. Deja el gimnasio vacío y lo detectamos desde tu cuenta. El acceso con Google o Microsoft no está soportado.",
+        "description": "Usa el correo y la contraseña de la aplicación de WodBuster. Deja el gimnasio vacío y lo detectamos desde tu cuenta, escribe su nombre tal como aparece en la aplicación, o su dirección. El acceso con Google o Microsoft no está soportado.",
         "data": {
           "email": "Correo",
           "password": "Contraseña",
-          "box": "Gimnasio (opcional, por ejemplo mybox.wodbuster.com)"
+          "box": "Gimnasio (opcional: nombre como en la app, o dirección)"
+        }
+      },
+      "choose_box": {
+        "title": "Elige tu gimnasio",
+        "description": "Tu cuenta pertenece a más de un gimnasio. Elige el de esta entrada; puedes añadir la integración otra vez para otro gimnasio.",
+        "data": {
+          "box": "Gimnasio"
         }
       }
     },
     "error": {
-      "invalid_auth": "WodBuster ha rechazado el correo o la contraseña. Revísalos antes de reintentar: los intentos fallidos están limitados.",
-      "invalid_box": "Esa dirección de gimnasio no es válida. Es del tipo mybox.wodbuster.com.",
-      "box_not_found": "No hemos podido detectar tu gimnasio. Escribe su dirección, por ejemplo mybox.wodbuster.com.",
-      "cannot_connect": "No se ha podido contactar con WodBuster. Inténtalo en unos minutos."
+      "invalid_auth": "El correo o la contraseña son incorrectos: WodBuster los ha rechazado. Revísalos antes de reintentar, los intentos fallidos están limitados.",
+      "invalid_box": "Esa dirección de gimnasio no es válida. Escribe el nombre del gimnasio como en la aplicación, o una dirección del tipo mybox.wodbuster.com.",
+      "box_not_found": "No hemos encontrado ese gimnasio. Escribe su nombre tal como aparece en la aplicación, su dirección, o déjalo vacío para detectarlo desde tu cuenta.",
+      "cannot_connect": "No se ha podido contactar con WodBuster, o ha devuelto algo inesperado. Inténtalo en unos minutos; el registro de Home Assistant dice en qué paso ha fallado."
     },
     "abort": {
       "already_configured": "Esta cuenta de WodBuster ya está configurada."

@@ -138,6 +138,75 @@ class BoxTest(unittest.TestCase):
         self.assertFalse(api.is_platform_url("http://adseacademy.wodbuster.com/x"))
         self.assertFalse(api.is_platform_url("https://evil.example.com/x"))
 
+    def test_slug_candidates_from_gym_name(self):
+        self.assertEqual(
+            api.slug_candidates("Adse Academy"),
+            ["adseacademy.wodbuster.com", "adse-academy.wodbuster.com",
+             "adse.wodbuster.com"])
+        self.assertEqual(
+            api.slug_candidates("La Tribu Box")[0], "latribubox.wodbuster.com")
+        self.assertEqual(api.slug_candidates("  "), [])
+        self.assertEqual(
+            api.slug_candidates("Gimnasio Ñuñoa")[0],
+            "gimnasionunoa.wodbuster.com")
+
+    def test_title_matches_gym_name(self):
+        self.assertTrue(api.title_matches_name("Adse Academy", "Adse Academy"))
+        self.assertTrue(api.title_matches_name("ADSE ACADEMY - Inicio", "Adse Academy"))
+        self.assertFalse(api.title_matches_name("Otro Box", "Adse Academy"))
+        self.assertFalse(api.title_matches_name("", "Adse Academy"))
+
+    def test_extract_idu_context_wins_over_other_tokens(self):
+        idu = "0123456789abcdef" * 2
+        html = f"<script>var idu = '{idu}'; var x = '{'f' * 32}';</script>"
+        self.assertEqual(api.extract_idu(html), idu)
+
+    def test_extract_idu_unique_and_repeated(self):
+        idu = "a" * 32
+        self.assertEqual(api.extract_idu(f"<body>{idu}</body>"), idu)
+        self.assertEqual(
+            api.extract_idu(f"<body>{idu} {idu} {'b' * 32}</body>"), idu)
+        with self.assertRaises(errors.UnexpectedResponse):
+            api.extract_idu(f"<body>{idu} {'b' * 32}</body>")
+        with self.assertRaises(errors.UnexpectedResponse):
+            api.extract_idu("<body>none</body>")
+
+    def test_parse_box_choices(self):
+        html = (
+            '<a href="https://adseacademy.wodbuster.com/athlete/reservas.aspx">'
+            "Adse Academy</a>"
+            '<a href="/account/login.aspx">Salir</a>'
+            '<a href="https://otrobox.wodbuster.com/">Otro Box</a>'
+            '<a href="https://evil.example.com/">Evil</a>')
+        choices = api.parse_box_choices(
+            html, "https://wodbuster.com/account/roadtobox.aspx")
+        self.assertEqual(choices, [
+            ("adseacademy.wodbuster.com", "Adse Academy"),
+            ("otrobox.wodbuster.com", "Otro Box"),
+        ])
+
+    def test_login_rejected_classification(self):
+        rejected = api._parse_page(
+            '<form method="post"><input type="password" name="p"></form>'
+            "<p>Te quedan 3 intentos</p>")
+        self.assertTrue(api.login_rejected(
+            rejected, "https://wodbuster.com/account/login.aspx"))
+        phrase = api._parse_page("<p>La contraseña incorrecta</p>")
+        self.assertTrue(api.login_rejected(
+            phrase, "https://wodbuster.com/account/roadtobox.aspx"))
+        remember = api._parse_page(
+            '<form method="post"><input type="radio" name="d" value="CtlSeguro">'
+            "</form><p>Confiar en este dispositivo</p>")
+        self.assertFalse(api.login_rejected(
+            remember, "https://wodbuster.com/account/confiar.aspx"))
+
+    def test_form_body_is_urlencoded(self):
+        form = {"hidden": {"__VIEWSTATE": "a+b/c=", "__EVENTVALIDATION": "x y"}}
+        body = api.build_form_body(form, {api.EMAIL_FIELD: "a@b.es"})
+        self.assertIn("__VIEWSTATE=a%2Bb%2Fc%3D", body)
+        self.assertIn("__EVENTVALIDATION=x+y", body)
+        self.assertNotIn("multipart", body)
+
 
 class AgendaDatesTest(unittest.TestCase):
     def test_week_monday_to_sunday(self):

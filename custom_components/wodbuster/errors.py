@@ -21,6 +21,15 @@ class BoxNotFound(WodBusterError):
     """The box could not be detected automatically."""
 
 
+class MultipleBoxes(WodBusterError):
+    """The account belongs to several boxes; the user must pick one."""
+
+    def __init__(self, message="account has several boxes", choices=()):
+        super().__init__(message)
+        # Tuple of (host, label) pairs, hosts already validated.
+        self.choices = tuple(choices)
+
+
 class SessionExpired(WodBusterError):
     """The saved session is no longer valid."""
 

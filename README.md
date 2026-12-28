@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.1** — first public beta, not yet validated against a real account.
+**Version 0.1.0-beta.2** — public beta, not yet validated against a real account.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
@@ -33,8 +33,13 @@ With the Home Assistant Marketplace: add this repository as a custom
 repository (category: integration), install **WodBuster** and restart.
 Then add the integration from Settings → Devices & services and sign in
 with the email and password you use in the app. Leave the gym empty to
-detect it from your account, or type it, for example
-`mybox.wodbuster.com`. Google and Microsoft sign-in are not supported.
+detect it from your account, type its name exactly as it appears in the
+app (for example `Adse Academy`) and the integration resolves and
+verifies its server address, or type the address itself, for example
+`mybox.wodbuster.com`. WodBuster publishes no public directory of gyms,
+so there is no full list to pick from; if your account belongs to
+several gyms, the setup asks which one. A wrong email or password is
+reported as such. Google and Microsoft sign-in are not supported.
 
 The card is bundled and registered automatically. Add it with:
 
@@ -74,7 +79,7 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.1** — primera beta pública, aún sin validar contra una cuenta real.
+**Versión 0.1.0-beta.2** — beta pública, aún sin validar contra una cuenta real.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
 WodBuster. Usa tu cuenta de socio y los mismos endpoints web que la
@@ -113,9 +118,15 @@ Con el Marketplace de Home Assistant: añade este repositorio como
 repositorio personalizado (categoría: integración), instala
 **WodBuster** y reinicia. Después añade la integración en Ajustes →
 Dispositivos y servicios y entra con el correo y la contraseña de la
-aplicación. Deja el gimnasio vacío para detectarlo desde tu cuenta, o
-escríbelo, por ejemplo `mybox.wodbuster.com`. El acceso con Google o
-Microsoft no está soportado.
+aplicación. Deja el gimnasio vacío para detectarlo desde tu cuenta,
+escribe su nombre tal como aparece en la aplicación (por ejemplo
+`Adse Academy`) y la integración resuelve y comprueba la dirección de
+su servidor, o escribe la dirección, por ejemplo
+`mybox.wodbuster.com`. WodBuster no publica un directorio de gimnasios,
+así que no hay una lista completa de la que elegir; si tu cuenta
+pertenece a varios gimnasios, la configuración pregunta cuál. Si el
+correo o la contraseña son incorrectos, se indica expresamente. El
+acceso con Google o Microsoft no está soportado.
 
 La tarjeta viene incluida y se registra sola. Se añade con:
 

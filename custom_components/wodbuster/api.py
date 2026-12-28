@@ -10,10 +10,12 @@ already shows the member.
 """
 
 import json
+import logging
 import re
+import unicodedata
 from datetime import date, datetime, time, timedelta, timezone
 from html.parser import HTMLParser
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlencode, urljoin, urlsplit
 
 try:  # Home Assistant provides aiohttp; tests import the pure parsers only.
     import aiohttp
@@ -25,10 +27,13 @@ from .errors import (
     BoxNotFound,
     ConfigError,
     LoginRejected,
+    MultipleBoxes,
     SessionExpired,
     UnexpectedResponse,
     Unreachable,
 )
+
+_LOGGER = logging.getLogger(__name__)
 from .models import Attendee, Booking, DayAgenda, GymClass, ServicesInfo
 
 LOGIN_URL = "https://wodbuster.com/account/login.aspx"
@@ -56,6 +61,30 @@ IDU_TOKEN_PATTERN = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])"
 HOUR_PATTERN = re.compile(r"(\d\d):(\d\d):(\d\d)", re.ASCII)
 EPOCH = date(1970, 1, 1)
 SECONDS_PER_DAY = 86400
+# A plain Python/aiohttp User-Agent can trip bot rules on the platform;
+# present as a regular browser, like the app's WebView does.
+BROWSER_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+    ),
+    "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+    "Accept-Language": "es-ES,es;q=0.9,en;q=0.7",
+}
+REJECTED_PHRASES = (
+    "contraseña incorrecta", "contrasena incorrecta",
+    "usuario o contraseña", "correo o contraseña",
+    "datos de acceso incorrectos", "credenciales incorrectas",
+    "incorrect password", "invalid credentials",
+    "wrong password", "login incorrecto",
+)
+IDU_CONTEXT_PATTERN = re.compile(
+    r"idu[\"']?\s*[:=]\s*[\"']?([0-9a-fA-F]{32})(?![0-9a-fA-F])", re.ASCII)
+TITLE_PATTERN = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+LINK_PATTERN = re.compile(
+    r"<a\b[^>]*href\s*=\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>",
+    re.IGNORECASE | re.DOTALL)
+TAG_PATTERN = re.compile(r"<[^>]+>")
 
 
 def parse_box(raw):
@@ -69,6 +98,106 @@ def parse_box(raw):
     if value in RESERVED_HOSTS or not BOX_HOST_PATTERN.fullmatch(value):
         raise ConfigError("box host is not valid")
     return value
+
+
+def _normalise_name(text):
+    """Lowercase, strip accents and keep letters/digits/spaces only."""
+    decomposed = unicodedata.normalize("NFKD", text or "")
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", plain.lower()).split())
+
+
+def slug_candidates(name):
+    """Candidate box hosts for a gym name as shown in the app.
+
+    "Adse Academy" -> adseacademy, adse-academy, adse. Every candidate
+    is verified against the box page title before use, so a loose
+    candidate cannot silently land on the wrong gym.
+    """
+    words = _normalise_name(name).split()
+    if not words:
+        return []
+    candidates = ["".join(words), "-".join(words)]
+    if len(words) > 1:
+        candidates.append(words[0])
+    hosts = []
+    for slug in candidates:
+        host = f"{slug}.wodbuster.com"
+        if host not in hosts and BOX_HOST_PATTERN.fullmatch(host) \
+                and host not in RESERVED_HOSTS:
+            hosts.append(host)
+    return hosts
+
+
+def title_matches_name(title, name):
+    """True when a box page title plausibly is the gym the user typed."""
+    title_norm = _normalise_name(TAG_PATTERN.sub(" ", title or ""))
+    name_norm = _normalise_name(name)
+    if not title_norm or not name_norm:
+        return False
+    compact_title = title_norm.replace(" ", "")
+    compact_name = name_norm.replace(" ", "")
+    if compact_name in compact_title or compact_title in compact_name:
+        return True
+    title_words = set(title_norm.split())
+    name_words = [w for w in name_norm.split() if len(w) > 2]
+    return bool(name_words) and all(w in title_words for w in name_words)
+
+
+def page_title(html):
+    match = TITLE_PATTERN.search(html or "")
+    return " ".join(TAG_PATTERN.sub(" ", match.group(1)).split()) if match else ""
+
+
+def extract_idu(html):
+    """Extract the member idu token from the reservas page.
+
+    Prefer a token that appears in an idu context; fall back to a
+    unique 32-hex token, then to the most repeated one. Other 32-hex
+    strings (scripts, analytics) must not break the login.
+    """
+    contextual = IDU_CONTEXT_PATTERN.findall(html or "")
+    if contextual:
+        return max(set(contextual), key=contextual.count)
+    tokens = IDU_TOKEN_PATTERN.findall(html or "")
+    if not tokens:
+        raise UnexpectedResponse("cannot determine idu")
+    counts = {token: tokens.count(token) for token in set(tokens)}
+    best = max(counts.values())
+    winners = [token for token, count in counts.items() if count == best]
+    if len(winners) == 1 and (len(counts) == 1 or best > 1):
+        return winners[0]
+    _LOGGER.warning(
+        "WodBuster reservas page has %d distinct idu candidates", len(counts))
+    raise UnexpectedResponse("cannot determine unique idu")
+
+
+def parse_box_choices(html, page_url):
+    """Box links on a choose-your-box page: [(host, label), ...]."""
+    choices = []
+    seen = set()
+    for href, label_html in LINK_PATTERN.findall(html or ""):
+        target = urljoin(page_url, href)
+        if not is_platform_url(target):
+            continue
+        host = urlsplit(target).hostname or ""
+        try:
+            host = parse_box(host)
+        except ConfigError:
+            continue
+        if host in seen:
+            continue
+        seen.add(host)
+        label = " ".join(TAG_PATTERN.sub(" ", label_html).split())
+        choices.append((host, label or host))
+    return choices
+
+
+def build_form_body(form, extra):
+    """URL-encoded ASP.NET postback body (never multipart)."""
+    payload = dict(form["hidden"])
+    payload.update(extra)
+    return urlencode(payload)
 
 
 def is_platform_url(url):
@@ -287,6 +416,21 @@ def _parse_page(html):
     return parser
 
 
+def _has_password_field(forms):
+    return any(t == "password" for f in forms for t, _ in f["fields"].values())
+
+
+def login_rejected(parsed, final_url):
+    """True when the page after the login POST means bad credentials."""
+    if _has_password_field(parsed.forms):
+        return True
+    if urlsplit(final_url).path.lower().endswith("/login.aspx"):
+        return True
+    text = parsed.visible_text.lower()
+    return any(phrase in text for phrase in REJECTED_PHRASES) \
+        or ATTEMPTS_PATTERN.search(text) is not None
+
+
 class WodBusterApi:
     """Member session client. One login, cached cookie + idu, re-login once."""
 
@@ -302,30 +446,83 @@ class WodBusterApi:
     def base_url(self):
         return f"https://{self.box}" if self.box else None
 
+    async def async_resolve_gym(self, raw):
+        """Resolve the gym field: host, gym name as in the app, or empty.
+
+        Sets and returns the box host, or None when empty (detect after
+        login). A name is slugified and each candidate host is checked:
+        it must answer and its page title must match the typed name.
+        WodBuster publishes no public directory of boxes, so there is
+        no full list to offer; name, address and auto-detection cover
+        every gym.
+        """
+        value = (raw or "").strip()
+        if not value:
+            return None
+        try:
+            self.box = parse_box(value)
+            return self.box
+        except ConfigError:
+            pass
+        for host in slug_candidates(value):
+            title = await self._probe_box(host)
+            if title is not None and title_matches_name(title, value):
+                _LOGGER.debug("WodBuster gym name resolved to %s", host)
+                self.box = host
+                return host
+            _LOGGER.debug(
+                "WodBuster gym candidate %s did not match (title: %r)",
+                host, title)
+        raise BoxNotFound("no box matches that gym name")
+
+    async def _probe_box(self, host):
+        """Return the public page title of a box host, or None."""
+        try:
+            response = await self._session.get(
+                f"https://{host}/", allow_redirects=False,
+                headers=BROWSER_HEADERS,
+                timeout=aiohttp.ClientTimeout(total=15))
+            body = await response.text(errors="replace")
+        except Exception as err:  # network, DNS, timeout: not this box
+            _LOGGER.debug("WodBuster box probe %s failed: %s", host, type(err).__name__)
+            return None
+        if response.status != 200:
+            _LOGGER.debug(
+                "WodBuster box probe %s answered HTTP %s", host, response.status)
+            return None
+        return page_title(body)
+
     async def async_login(self):
         """Log in, detect the box when needed and verify the session."""
         if not self._email.strip() or not self._password:
             raise ConfigError("email or password is missing")
         jar = aiohttp.CookieJar(unsafe=False)
         timeout = aiohttp.ClientTimeout(total=20)
-        async with aiohttp.ClientSession(cookie_jar=jar, timeout=timeout) as client:
+        async with aiohttp.ClientSession(
+                cookie_jar=jar, timeout=timeout,
+                headers=BROWSER_HEADERS) as client:
             auth = await self._authenticate(client)
             if self.box is None:
                 detected, auth = await self._detect_box(client, auth)
                 if detected is None:
                     raise BoxNotFound("could not detect the box automatically")
                 self.box = detected
+            _LOGGER.debug("WodBuster login: fetching reservas from %s", self.box)
             reservas = await self._send_step(
-                client, "GET", f"{self.base_url}{RESERVAS_PATH}")
+                client, "GET", f"{self.base_url}{RESERVAS_PATH}",
+                headers={"Cookie": f".WBAuth={auth}"})
             html = await reservas.text(errors="replace")
-            matches = set(IDU_TOKEN_PATTERN.findall(html))
-            if len(matches) != 1:
-                raise UnexpectedResponse("cannot determine unique idu")
-            self._idu = next(iter(matches))
+            if _has_password_field(_parse_page(html).forms):
+                _LOGGER.warning(
+                    "WodBuster reservas on %s returned the login page; "
+                    "session cookie was not accepted there", self.box)
+                raise UnexpectedResponse("session not accepted by the box")
+            self._idu = extract_idu(html)
             auth = self._cookie(jar) or auth
         self._auth = auth
         # Verify against a real handler before declaring success.
         await self.async_load_day(date.today())
+        _LOGGER.debug("WodBuster login verified for %s", self.box)
         return self.box
 
     async def _authenticate(self, client):
@@ -344,7 +541,13 @@ class WodBusterApi:
                 form = candidate
                 break
         if form is None:
+            _LOGGER.warning(
+                "WodBuster login page has no recognised login form "
+                "(forms found: %d)", len(parsed.forms))
             raise UnexpectedResponse("unexpected login page")
+        _LOGGER.debug(
+            "WodBuster login: posting credentials form (%d hidden fields)",
+            len(form["hidden"]))
         after = await self._post_form(client, str(page.url), form, {
             EMAIL_FIELD: self._email,
             PASSWORD_FIELD: self._password,
@@ -352,10 +555,15 @@ class WodBusterApi:
         })
         auth = self._cookie(client.cookie_jar)
         if auth:
+            _LOGGER.debug("WodBuster login: session cookie issued")
             return auth
         parsed = _parse_page(await after.text(errors="replace"))
-        if any(t == "password" for f in parsed.forms for t, _ in f["fields"].values()):
+        if login_rejected(parsed, str(after.url)):
             match = ATTEMPTS_PATTERN.search(parsed.visible_text)
+            _LOGGER.warning(
+                "WodBuster login rejected the email/password "
+                "(attempts left: %s)",
+                match.group(1) if match else "unknown")
             raise LoginRejected(attempts_left=int(match.group(1)) if match else None)
         remember = None
         for candidate in parsed.forms:
@@ -364,23 +572,40 @@ class WodBusterApi:
                 remember = candidate
                 break
         if remember is None:
+            _LOGGER.warning(
+                "WodBuster login: unexpected page after login at %s%s "
+                "(title: %r, cookie names: %s)",
+                urlsplit(str(after.url)).hostname,
+                urlsplit(str(after.url)).path,
+                page_title(await after.text(errors="replace"))[:80],
+                sorted({c.key for c in client.cookie_jar}))
             raise UnexpectedResponse("unexpected page after login")
+        _LOGGER.debug("WodBuster login: answering remember-device form")
         await self._post_form(client, str(after.url), remember, {
             REMEMBER_FIELD: REMEMBER_CHOICE,
             "__EVENTTARGET": REMEMBER_TARGET,
         })
         auth = self._cookie(client.cookie_jar)
         if not auth:
+            _LOGGER.warning(
+                "WodBuster login: no session cookie after remember-device "
+                "(cookie names: %s)",
+                sorted({c.key for c in client.cookie_jar}))
             raise UnexpectedResponse("login did not issue a session cookie")
         return auth
 
     async def _detect_box(self, client, auth):
         try:
-            response = await client.get(ROADTOBOX_URL, allow_redirects=False)
+            response = await client.get(
+                ROADTOBOX_URL, allow_redirects=False,
+                headers={"Cookie": f".WBAuth={auth}"})
         except aiohttp.ClientError as err:
             raise Unreachable("platform is unreachable") from err
         self._check_challenge(response)
         auth = self._cookie(client.cookie_jar) or auth
+        _LOGGER.debug(
+            "WodBuster box detection: roadtobox answered HTTP %s",
+            response.status)
         if response.status in (301, 302, 303):
             location = response.headers.get("Location", "")
             target = urljoin(str(response.url), location)
@@ -390,13 +615,32 @@ class WodBusterApi:
             try:
                 return parse_box(host), auth
             except ConfigError:
-                return None, auth
+                # Redirected within the platform, likely a choose-box
+                # page for accounts in several gyms: read it.
+                page = await self._send_step(
+                    client, "GET", target,
+                    headers={"Cookie": f".WBAuth={auth}"})
+                return self._box_from_page(
+                    await page.text(errors="replace"), str(page.url)), auth
         if response.status == 200:
-            parsed = _parse_page(await response.text(errors="replace"))
-            if any(t == "password" for f in parsed.forms for t, _ in f["fields"].values()):
+            html = await response.text(errors="replace")
+            parsed = _parse_page(html)
+            if _has_password_field(parsed.forms):
                 raise UnexpectedResponse("unexpected login page while detecting box")
-            return None, auth
+            return self._box_from_page(html, str(response.url)), auth
         raise UnexpectedResponse(f"unexpected response: status {response.status}")
+
+    @staticmethod
+    def _box_from_page(html, page_url):
+        choices = parse_box_choices(html, page_url)
+        if len(choices) == 1:
+            return choices[0][0]
+        if len(choices) > 1:
+            _LOGGER.debug(
+                "WodBuster account has %d boxes; asking the user to pick",
+                len(choices))
+            raise MultipleBoxes(choices=choices)
+        return None
 
     @staticmethod
     def _cookie(jar):
@@ -411,6 +655,7 @@ class WodBusterApi:
             raise Blocked("request blocked by a challenge")
 
     async def _send_step(self, client, method, url, data=None, headers=None):
+        step = f"{method} {urlsplit(url).hostname}{urlsplit(url).path}"
         try:
             response = await client.request(
                 method, url, data=data, headers=headers, allow_redirects=False)
@@ -422,11 +667,22 @@ class WodBusterApi:
                 target = urljoin(str(response.url), location)
                 if not location or not is_platform_url(target):
                     raise UnexpectedResponse("redirect target is not allowed")
-                response = await client.get(target, allow_redirects=False)
+                _LOGGER.debug(
+                    "WodBuster %s -> HTTP %s to %s%s", step, response.status,
+                    urlsplit(target).hostname, urlsplit(target).path)
+                # Keep the explicit session cookie across redirects: the
+                # jar may not send a host-only cookie to a box subdomain.
+                response = await client.get(
+                    target, allow_redirects=False, headers=headers)
         except aiohttp.ClientError as err:
+            _LOGGER.warning(
+                "WodBuster %s failed: %s", step, type(err).__name__)
             raise Unreachable("platform is unreachable") from err
         self._check_challenge(response)
+        _LOGGER.debug("WodBuster %s -> HTTP %s", step, response.status)
         if response.status != 200:
+            _LOGGER.warning(
+                "WodBuster %s answered HTTP %s", step, response.status)
             raise UnexpectedResponse(f"unexpected response: status {response.status}")
         return response
 
@@ -434,10 +690,12 @@ class WodBusterApi:
         target = urljoin(page_url, form["action"])
         if not is_platform_url(target):
             raise UnexpectedResponse("form action is not allowed")
-        payload = dict(form["hidden"])
-        payload.update(extra)
+        # Explicit URL-encoded body: ASP.NET postbacks do not accept
+        # multipart, and aiohttp's dict handling is version-dependent.
         return await self._send_step(
-            client, "POST", target, data=payload, headers={"Referer": page_url})
+            client, "POST", target, data=build_form_body(form, extra),
+            headers={"Referer": page_url,
+                     "Content-Type": "application/x-www-form-urlencoded"})
 
     def _params(self, day):
         millis = int(datetime.now(timezone.utc).timestamp() * 1000)
@@ -450,7 +708,8 @@ class WodBusterApi:
         try:
             response = await self._session.get(
                 url, params=params, allow_redirects=False,
-                headers={"X-Requested-With": "XMLHttpRequest",
+                headers={**BROWSER_HEADERS,
+                         "X-Requested-With": "XMLHttpRequest",
                          "Cookie": f".WBAuth={self._auth}"},
                 timeout=aiohttp.ClientTimeout(total=20))
             body_bytes = await response.read()

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.0-beta.2 (2026-12-28)
+
+Login fixes after the first real setup attempt returned a generic
+connection error with correct credentials: browser headers, explicit
+URL-encoded ASP.NET postback, session cookie sent explicitly to the
+box subdomain, member-token extraction that tolerates other tokens on
+the page, and safe step-by-step logging. A wrong email or password is
+now reported expressly as incorrect. The gym field accepts the gym
+name as it appears in the app and resolves and verifies its server
+address; accounts in several gyms get a picker. WodBuster publishes no
+public gym directory, so no full list is offered.
+
+Correcciones de acceso tras el primer intento real de configuración,
+que devolvió un error genérico de conexión con las credenciales
+correctas: cabeceras de navegador, postback ASP.NET explícito en
+formato URL-encoded, cookie de sesión enviada expresamente al
+subdominio del gimnasio, extracción del token de socio tolerante a
+otros tokens de la página y registro seguro paso a paso. Si el correo
+o la contraseña son incorrectos, ahora se indica expresamente. El
+campo gimnasio acepta el nombre tal como aparece en la aplicación y
+resuelve y comprueba la dirección de su servidor; las cuentas en
+varios gimnasios eligen de una lista. WodBuster no publica un
+directorio de gimnasios, así que no se ofrece una lista completa.
+
 ## 0.1.0-beta.1 (2026-12-28)
 
 First public beta: week agenda with attendees, bundled card with slot

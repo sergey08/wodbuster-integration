@@ -1,4 +1,6 @@
-"""Plain-language config flow: email, password and optional box."""
+"""Plain-language config flow: email, password and optional gym."""
+
+import logging
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -6,7 +8,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import WodBusterApi, parse_box
+from .api import WodBusterApi
 from .const import (
     CONF_BOX,
     CONF_EMAIL,
@@ -16,52 +18,36 @@ from .const import (
     DOMAIN,
     WEEKDAY_KEYS,
 )
-from .errors import BoxNotFound, ConfigError, LoginRejected, WodBusterError
+from .errors import BoxNotFound, LoginRejected, MultipleBoxes, WodBusterError
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class WodBusterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
+    def __init__(self):
+        self._pending = None  # (email, password, choices) for choose_box
+
     async def async_step_user(self, user_input=None):
         errors = {}
         if user_input is not None:
             email = user_input[CONF_EMAIL].strip()
-            box = (user_input.get(CONF_BOX) or "").strip() or None
+            password = user_input[CONF_PASSWORD]
+            gym = (user_input.get(CONF_BOX) or "").strip()
+            api = WodBusterApi(
+                async_get_clientsession(self.hass), email, password)
             try:
-                if box:
-                    box = parse_box(box)
-            except ConfigError:
-                errors[CONF_BOX] = "invalid_box"
+                await api.async_resolve_gym(gym)
+            except BoxNotFound:
+                errors[CONF_BOX] = "box_not_found"
+            except WodBusterError:
+                errors["base"] = "cannot_connect"
             if not errors:
-                api = WodBusterApi(
-                    async_get_clientsession(self.hass), email,
-                    user_input[CONF_PASSWORD], box)
-                try:
-                    detected = await api.async_login()
-                except LoginRejected:
-                    errors["base"] = "invalid_auth"
-                except BoxNotFound:
-                    errors[CONF_BOX] = "box_not_found"
-                except WodBusterError:
-                    errors["base"] = "cannot_connect"
-                else:
-                    await self.async_set_unique_id(f"{detected}:{email.casefold()}")
-                    self._abort_if_unique_id_configured()
-                    return self.async_create_entry(
-                        title=f"WodBuster {detected}",
-                        data={CONF_EMAIL: email,
-                              CONF_PASSWORD: user_input[CONF_PASSWORD],
-                              CONF_BOX: detected},
-                        options={
-                            "auto_enabled": False,
-                            "auto_time": DEFAULT_AUTO_TIME,
-                            "auto_weekdays": DEFAULT_AUTO_WEEKDAYS,
-                            "auto_waitlist": True,
-                            "show_attendees": True,
-                            "notify_not_booked": True,
-                            "poll_minutes": 30,
-                        },
-                    )
+                return await self._async_finish(api, email, password, errors)
+        return self._show_user_form(errors)
+
+    def _show_user_form(self, errors):
         schema = vol.Schema({
             vol.Required(CONF_EMAIL): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.EMAIL)),
@@ -70,6 +56,60 @@ class WodBusterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Optional(CONF_BOX, default=""): selector.TextSelector(),
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    async def _async_finish(self, api, email, password, errors):
+        try:
+            detected = await api.async_login()
+        except LoginRejected:
+            errors["base"] = "invalid_auth"
+        except MultipleBoxes as err:
+            self._pending = (email, password, err.choices)
+            return await self.async_step_choose_box()
+        except BoxNotFound:
+            errors[CONF_BOX] = "box_not_found"
+        except WodBusterError as err:
+            _LOGGER.warning(
+                "WodBuster setup failed at login: %s: %s",
+                type(err).__name__, err)
+            errors["base"] = "cannot_connect"
+        else:
+            await self.async_set_unique_id(f"{detected}:{email.casefold()}")
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title=f"WodBuster {detected}",
+                data={CONF_EMAIL: email,
+                      CONF_PASSWORD: password,
+                      CONF_BOX: detected},
+                options={
+                    "auto_enabled": False,
+                    "auto_time": DEFAULT_AUTO_TIME,
+                    "auto_weekdays": DEFAULT_AUTO_WEEKDAYS,
+                    "auto_waitlist": True,
+                    "show_attendees": True,
+                    "notify_not_booked": True,
+                    "poll_minutes": 30,
+                },
+            )
+        return self._show_user_form(errors)
+
+    async def async_step_choose_box(self, user_input=None):
+        email, password, choices = self._pending
+        if user_input is not None:
+            api = WodBusterApi(
+                async_get_clientsession(self.hass), email, password,
+                user_input[CONF_BOX])
+            self._pending = None
+            return await self._async_finish(api, email, password, {})
+        schema = vol.Schema({
+            vol.Required(CONF_BOX): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=host, label=label)
+                        for host, label in choices
+                    ],
+                    mode=selector.SelectSelectorMode.LIST)),
+        })
+        return self.async_show_form(step_id="choose_box", data_schema=schema)
 
     @staticmethod
     @callback

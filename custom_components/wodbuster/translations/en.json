@@ -3,19 +3,26 @@
     "step": {
       "user": {
         "title": "Sign in to WodBuster",
-        "description": "Use the email and password you use in the WodBuster app. Leave the gym empty and we will detect it from your account. Google or Microsoft sign-in is not supported.",
+        "description": "Use the email and password you use in the WodBuster app. Leave the gym empty and we detect it from your account, type its name as it appears in the app, or its address. Google or Microsoft sign-in is not supported.",
         "data": {
           "email": "Email",
           "password": "Password",
-          "box": "Gym (optional, for example mybox.wodbuster.com)"
+          "box": "Gym (optional: name as in the app, or address)"
+        }
+      },
+      "choose_box": {
+        "title": "Choose your gym",
+        "description": "Your account belongs to more than one gym. Pick the one for this entry; you can add the integration again for another gym.",
+        "data": {
+          "box": "Gym"
         }
       }
     },
     "error": {
-      "invalid_auth": "WodBuster rejected the email or password. Check them before trying again: failed logins are limited.",
-      "invalid_box": "That gym address is not valid. It looks like mybox.wodbuster.com.",
-      "box_not_found": "We could not detect your gym. Type its address, for example mybox.wodbuster.com.",
-      "cannot_connect": "Could not reach WodBuster. Try again in a few minutes."
+      "invalid_auth": "The email or password is incorrect: WodBuster rejected them. Check them before trying again, failed logins are limited.",
+      "invalid_box": "That gym address is not valid. Type the gym name as in the app, or an address like mybox.wodbuster.com.",
+      "box_not_found": "We could not find that gym. Type its name exactly as it appears in the app, its address, or leave it empty to detect it from your account.",
+      "cannot_connect": "Could not reach WodBuster, or it returned something unexpected. Try again in a few minutes; the Home Assistant log says which step failed."
     },
     "abort": {
       "already_configured": "This WodBuster account is already configured."
