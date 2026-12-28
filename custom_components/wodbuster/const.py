@@ -2,7 +2,7 @@
 
 DOMAIN = "wodbuster"
 CARD_URL = "/wodbuster/wodbuster-card.js"
-PLATFORMS = ["sensor", "binary_sensor", "calendar"]
+PLATFORMS = ["sensor", "binary_sensor", "calendar", "switch"]
 
 CONF_BOX = "box"
 CONF_EMAIL = "email"

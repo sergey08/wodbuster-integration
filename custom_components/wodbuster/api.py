@@ -754,9 +754,24 @@ class WodBusterApi:
         millis = int(datetime.now(timezone.utc).timestamp() * 1000)
         return {"ticks": ticks_of(day), "idu": self._idu, "_": str(millis)}
 
-    async def _get_json(self, path, params, *, retry_login=True):
+    async def _ensure_session(self):
+        """Log in before building any request that needs auth/idu.
+
+        A fresh instance (the coordinator's first refresh) has neither
+        yet: building params first put idu=None into the query and
+        aiohttp raised "Invalid variable type ... got None", which
+        left the entry in setup retry with no entities. The config
+        flow never hit it because async_login sets both before its
+        verification load.
+        """
         if self._auth is None or self._idu is None:
+            _LOGGER.debug("WodBuster: no cached session, logging in first")
             await self.async_login()
+
+    async def _get_json(self, path, params, *, retry_login=True):
+        await self._ensure_session()
+        # Defence in depth: never hand aiohttp a None query value.
+        params = {k: str(v) for k, v in (params or {}).items() if v is not None}
         url = f"{self.base_url}{path}"
         try:
             response = await self._session.get(
@@ -775,6 +790,9 @@ class WodBusterApi:
                 self._auth = None
                 self._idu = None
                 await self.async_login()
+                # Params were built with the old idu; refresh it.
+                params = {k: (self._idu if k in ("idu", "id") else v)
+                          for k, v in params.items()}
                 return await self._get_json(path, params, retry_login=False)
             raise SessionExpired("session expired")
         if response.status != 200 or media not in ("text/json", "application/json"):
@@ -786,12 +804,12 @@ class WodBusterApi:
             raise UnexpectedResponse("unreadable body") from err
 
     async def async_load_day(self, day):
+        await self._ensure_session()
         body = await self._get_json(f"{HANDLERS_PATH}LoadClass.ashx", self._params(day))
         return parse_day(day, body)
 
     async def async_services(self):
-        if self._auth is None or self._idu is None:
-            await self.async_login()
+        await self._ensure_session()
         body = await self._get_json(SERVICES_PATH, {"id": self._idu})
         return parse_services(body)
 
@@ -801,6 +819,7 @@ class WodBusterApi:
             raise ValueError(f"unknown action {action}")
         if confirm and action != "cancel":
             raise ValueError("confirm applies to cancel only")
+        await self._ensure_session()
         params = {"id": gym_class.id, **self._params(gym_class.day), "connectionId": ""}
         if action == "cancel":
             params["l"] = "1"

@@ -1,6 +1,7 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.3** — public beta, not yet validated against a real account.
+**Version 0.1.0-beta.4** — public beta. Sign-in validated against a real
+account; agenda, card and manual booking are being validated now.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
@@ -19,7 +20,8 @@ which can change without notice. Not affiliated with WodBuster.
 - A class you cancel by hand is never re-booked automatically that day.
 - A warning when your automatic class is coming up and you are not booked.
 - Entities: one agenda sensor per weekday, next booking, bookings,
-  credits with expiry, booked today/tomorrow and a bookings calendar.
+  credits with expiry, booked today/tomorrow, a bookings calendar and
+  an automatic-booking switch.
 - Services: `wodbuster.book`, `wodbuster.cancel`,
   `wodbuster.waitlist_join`, `wodbuster.waitlist_leave`, `wodbuster.refresh`.
   Cancelling a full class or a late cancellation needs `confirm: true`.
@@ -41,17 +43,31 @@ so there is no full list to pick from; if your account belongs to
 several gyms, the setup asks which one. A wrong email or password is
 reported as such. Google and Microsoft sign-in are not supported.
 
-The card is bundled and registered automatically. Add it with:
+The card is bundled and its resource is registered automatically when
+the integration loads, so there is nothing to add in Lovelace resources.
+Add it from the dashboard editor (it appears as **WodBuster** in the card
+picker), or with this YAML, ready to paste:
 
 ```yaml
 type: custom:wodbuster-card
+title: WodBuster
+show_attendees: true
+show_auto_toggle: true
 ```
+
+The card shows the week agenda with classes, slots and attendee photos.
+Tap a free slot (or **Book**) to sign up by hand, **Cancel booking** to
+leave a class you are in, and **Notify me** on a full class for the
+waiting list. Manual booking comes first: automatic booking stays off
+until you turn it on with the toggle at the top of the card (or the
+automatic-booking switch entity, or Configure).
 
 ## Options
 
-Automatic booking is off until you turn it on in Configure: time,
-weekdays, automatic waiting list, attendee visibility, the not-booked
-warning and the polling interval (5 minutes on Sunday afternoon).
+Automatic booking is off by default. Turn it on from the card toggle,
+the switch entity or Configure; Configure also sets the time, weekdays,
+automatic waiting list, attendee visibility, the not-booked warning and
+the polling interval (5 minutes on Sunday afternoon).
 
 ## Notes
 
@@ -79,7 +95,8 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.3** — beta pública, aún sin validar contra una cuenta real.
+**Versión 0.1.0-beta.4** — beta pública. Acceso validado contra una cuenta
+real; agenda, tarjeta y reserva manual se están validando ahora.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
 WodBuster. Usa tu cuenta de socio y los mismos endpoints web que la
@@ -101,8 +118,8 @@ WodBuster.
 - Una clase que borres a mano nunca se vuelve a reservar ese día.
 - Aviso si se acerca tu clase automática y no estás apuntado.
 - Entidades: un sensor de agenda por día de la semana, próxima reserva,
-  reservas, créditos con caducidad, apuntado hoy/mañana y calendario de
-  reservas.
+  reservas, créditos con caducidad, apuntado hoy/mañana, calendario de
+  reservas y un interruptor de reserva automática.
 - Servicios: `wodbuster.book`, `wodbuster.cancel`,
   `wodbuster.waitlist_join`, `wodbuster.waitlist_leave` y
   `wodbuster.refresh`. Borrar una clase llena o cancelar tarde necesita
@@ -128,17 +145,33 @@ pertenece a varios gimnasios, la configuración pregunta cuál. Si el
 correo o la contraseña son incorrectos, se indica expresamente. El
 acceso con Google o Microsoft no está soportado.
 
-La tarjeta viene incluida y se registra sola. Se añade con:
+La tarjeta viene incluida y su recurso se registra solo al cargar la
+integración, sin tocar nada en los recursos de Lovelace. Añádela desde
+el editor del panel (sale como **WodBuster** en el selector de tarjetas)
+o con este YAML, listo para pegar:
 
 ```yaml
 type: custom:wodbuster-card
+title: WodBuster
+show_attendees: true
+show_auto_toggle: true
 ```
+
+La tarjeta enseña la agenda de la semana con clases, huecos y fotos de
+los apuntados. Toca un hueco libre (o **Apuntarme**) para apuntarte a
+mano, **Borrar reserva** para salir de una clase en la que estás y
+**Avísame** en una clase llena para la lista de espera. Primero lo
+manual: la reserva automática sigue apagada hasta que la enciendas con
+el interruptor de arriba de la tarjeta (o la entidad interruptor de
+reserva automática, o en Configurar).
 
 ## Opciones
 
-La reserva automática está apagada hasta que la actives en Configurar:
-hora, días, lista de espera automática, ver apuntados, aviso de no
-apuntado e intervalo de consulta (5 minutos el domingo por la tarde).
+La reserva automática está apagada por defecto. Se enciende desde el
+interruptor de la tarjeta, la entidad interruptor o en Configurar; en
+Configurar se ajustan también hora, días, lista de espera automática,
+ver apuntados, aviso de no apuntado e intervalo de consulta (5 minutos
+el domingo por la tarde).
 
 ## Notas
 

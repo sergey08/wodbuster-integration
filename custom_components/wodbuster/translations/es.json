@@ -85,6 +85,11 @@
       "bookings_calendar": {
         "name": "Reservas"
       }
+    },
+    "switch": {
+      "auto_booking": {
+        "name": "Reserva automática"
+      }
     }
   },
   "services": {

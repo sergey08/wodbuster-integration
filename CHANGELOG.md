@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.0-beta.4 (2026-12-28)
+
+Startup fix and manual-first card. Sign-in was validated against a
+real account in beta.3, but the entry then stayed in setup retry with
+"Invalid variable type ... got None" and no entities: a fresh client
+built the agenda request before logging in, putting a missing member
+token into the query. It now logs in first, never sends a missing
+value, and refreshes the token after a re-login. The card gains an
+automatic-booking toggle at the top, backed by a new switch entity;
+automatic booking stays off until you turn it on there, in the switch
+or in Configure, so manual booking from the card comes first.
+
+Arreglo de arranque y tarjeta con lo manual primero. El acceso se
+validó contra una cuenta real en la beta.3, pero la entrada quedaba
+en reintento de configuración con «Invalid variable type ... got
+None» y sin entidades: un cliente nuevo construía la petición de
+agenda antes de entrar, metiendo un token de socio ausente en la
+consulta. Ahora entra primero, nunca envía un valor ausente y renueva
+el token tras volver a entrar. La tarjeta gana un interruptor de
+reserva automática arriba, con una entidad interruptor nueva detrás;
+la automática sigue apagada hasta encenderla ahí, en el interruptor o
+en Configurar, así que primero va apuntarse a mano desde la tarjeta.
+
 ## 0.1.0-beta.3 (2026-12-28)
 
 Sign-in, second round: with correct credentials the setup reported a

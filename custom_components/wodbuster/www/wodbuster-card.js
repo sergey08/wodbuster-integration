@@ -25,6 +25,9 @@ const WB_I18N = {
     attendees: "Signed up",
     editorTitle: "Title",
     editorShowAttendees: "Show attendee photos",
+    editorShowAuto: "Show automatic booking toggle",
+    autoBooking: "Automatic booking",
+    autoHint: "Off: book by hand from this card. On: books your chosen time and weekdays when the week opens.",
     error: "Something went wrong. Check Home Assistant notifications.",
   },
   es: {
@@ -49,6 +52,9 @@ const WB_I18N = {
     attendees: "Apuntados",
     editorTitle: "Título",
     editorShowAttendees: "Ver fotos de los apuntados",
+    editorShowAuto: "Ver el interruptor de reserva automática",
+    autoBooking: "Reserva automática",
+    autoHint: "Apagada: te apuntas a mano desde esta tarjeta. Encendida: reserva tu hora y días al abrir la semana.",
     error: "Algo ha fallado. Revisa las notificaciones de Home Assistant.",
   },
 };
@@ -122,6 +128,34 @@ class WodBusterCard extends HTMLElement {
     return days;
   }
 
+  _autoSwitch() {
+    if (!this._hass) return null;
+    for (const [entityId, state] of Object.entries(this._hass.states)) {
+      if (state.attributes && state.attributes.wodbuster_auto_switch) {
+        return { entityId, on: state.state === "on",
+                 time: state.attributes.auto_time,
+                 weekdays: state.attributes.auto_weekdays };
+      }
+    }
+    return null;
+  }
+
+  async _toggleAuto() {
+    const sw = this._autoSwitch();
+    if (!sw || this._busy.has("auto")) return;
+    this._busy.add("auto");
+    this._render();
+    try {
+      await this._hass.callService("switch", sw.on ? "turn_off" : "turn_on",
+        { entity_id: sw.entityId });
+    } catch (err) {
+      window.alert(this._t().error);
+    } finally {
+      this._busy.delete("auto");
+      this._render();
+    }
+  }
+
   async _call(service, gymClass, confirm) {
     const key = `${gymClass.date}:${gymClass.id}`;
     if (this._busy.has(key)) return;
@@ -184,6 +218,15 @@ class WodBusterCard extends HTMLElement {
     }
     const selected = days.find((d) => d.date === this._selectedDate);
     const showAttendees = this._config.show_attendees !== false;
+    const auto = this._config.show_auto_toggle === false ? null : this._autoSwitch();
+    const autoRow = auto ? `
+      <div class="auto">
+        <div class="auto-text"><span class="auto-label">${t.autoBooking}${auto.time ? ` · ${this._esc(String(auto.time).slice(0, 5))}` : ""}</span>
+        <span class="auto-hint">${t.autoHint}</span></div>
+        <button class="toggle ${auto.on ? "on" : ""}" data-action="auto-toggle"
+          role="switch" aria-checked="${auto.on}" aria-label="${t.autoBooking}"
+          ${this._busy.has("auto") ? "disabled" : ""}><span class="knob"></span></button>
+      </div>` : "";
     const lang = wbLang(this._hass);
     const dayLabel = (iso) => {
       const d = new Date(`${iso}T12:00:00`);
@@ -240,9 +283,25 @@ class WodBusterCard extends HTMLElement {
                                   border: 1px solid var(--primary-color); }
         button.action:disabled { opacity: .5; cursor: wait; }
         .empty { color: var(--secondary-text-color); padding: 12px 0; }
+        .auto { display: flex; justify-content: space-between; align-items: center;
+                gap: 12px; border: 1px solid var(--divider-color); border-radius: 14px;
+                padding: 10px; margin-bottom: 10px; }
+        .auto-text { display: flex; flex-direction: column; gap: 2px; }
+        .auto-label { font-weight: 700; color: var(--primary-text-color); }
+        .auto-hint { color: var(--secondary-text-color); font-size: .85em; }
+        .toggle { flex: none; width: 52px; height: 30px; border-radius: 15px;
+                  border: 1px solid var(--divider-color); cursor: pointer; position: relative;
+                  background: var(--secondary-background-color); padding: 0; }
+        .toggle .knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+                        border-radius: 50%; background: var(--secondary-text-color);
+                        transition: left .15s ease, background .15s ease; }
+        .toggle.on { background: var(--primary-color); border-color: var(--primary-color); }
+        .toggle.on .knob { left: 25px; background: var(--text-primary-color, #fff); }
+        .toggle:disabled { opacity: .5; cursor: wait; }
       </style>
       <ha-card>
         <div class="title">${this._esc(this._config.title || t.title)}</div>
+        ${autoRow}
         <div class="days">
           ${days.map((d) => `<button class="day ${d.date === this._selectedDate ? "selected" : ""} ${d.date === todayIso ? "today" : ""}" data-date="${d.date}">${dayLabel(d.date)}</button>`).join("")}
         </div>
@@ -256,9 +315,10 @@ class WodBusterCard extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("[data-action]").forEach((el) => {
       el.addEventListener("click", () => {
+        const action = el.dataset.action;
+        if (action === "auto-toggle") { this._toggleAuto(); return; }
         const gymClass = this._findClass(el.dataset.date, el.dataset.classId);
         if (!gymClass) return;
-        const action = el.dataset.action;
         if (action === "slot") this._onSlot(gymClass);
         else if (action === "waitlist_join") this._call("waitlist_join", gymClass, false);
         else if (action === "waitlist_leave") this._call("waitlist_leave", gymClass, false);
@@ -371,12 +431,19 @@ class WodBusterCardEditor extends HTMLElement {
       <div class="row check">
         <input id="attendees" type="checkbox" ${this._config.show_attendees !== false ? "checked" : ""}>
         <label for="attendees">${t.editorShowAttendees}</label>
+      </div>
+      <div class="row check">
+        <input id="auto" type="checkbox" ${this._config.show_auto_toggle !== false ? "checked" : ""}>
+        <label for="auto">${t.editorShowAuto}</label>
       </div>`;
     this.shadowRoot.querySelector("#title").addEventListener("change", (ev) => {
       this._changed({ title: ev.target.value || undefined });
     });
     this.shadowRoot.querySelector("#attendees").addEventListener("change", (ev) => {
       this._changed({ show_attendees: ev.target.checked });
+    });
+    this.shadowRoot.querySelector("#auto").addEventListener("change", (ev) => {
+      this._changed({ show_auto_toggle: ev.target.checked });
     });
   }
 }

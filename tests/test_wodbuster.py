@@ -4,6 +4,7 @@ No network and no Home Assistant: the pure modules are loaded directly,
 bypassing the package __init__ (which imports Home Assistant).
 """
 
+import asyncio
 import importlib.util
 import json
 import pathlib
@@ -338,6 +339,57 @@ class AutoBookTest(unittest.TestCase):
         self.assertFalse(rule.waitlist)
 
 
+class FreshInstanceTest(unittest.TestCase):
+    """Regression: coordinator first refresh on a fresh Api instance.
+
+    Params used to be built before login, putting idu=None in the
+    query; aiohttp raised "Invalid variable type ... got None" and
+    the entry stayed in setup retry with no entities (beta.3).
+    """
+
+    def _fresh_api(self):
+        client = api.WodBusterApi(None, "user@example.com", "secret",
+                                 "mybox.wodbuster.com")
+        self.assertIsNone(client._auth)
+        self.assertIsNone(client._idu)
+        captured = {}
+
+        async def fake_login():
+            client._auth = "cookie"
+            client._idu = "a" * 32
+            return client.box
+
+        async def fake_get_json(path, params, **kwargs):
+            captured["path"] = path
+            captured["params"] = params
+            return class_body(MONDAY)
+
+        client.async_login = fake_login
+        client._get_json = fake_get_json
+        return client, captured
+
+    def test_load_day_logs_in_before_building_params(self):
+        client, captured = self._fresh_api()
+        day = asyncio.run(client.async_load_day(MONDAY))
+        self.assertEqual(day.classes[0].activity, "TORSO")
+        self.assertEqual(captured["params"]["idu"], "a" * 32)
+        self.assertNotIn(None, captured["params"].values())
+
+    def test_send_logs_in_before_building_params(self):
+        client, captured = self._fresh_api()
+
+        async def fake_get_json(path, params, **kwargs):
+            captured["params"] = params
+            return {"Res": {"EsCorrecto": True}}
+
+        client._get_json = fake_get_json
+        gym_class = agenda(MONDAY).classes[0]
+        reply = asyncio.run(client.async_send("book", gym_class))
+        self.assertTrue(reply["correct"])
+        self.assertEqual(captured["params"]["idu"], "a" * 32)
+        self.assertNotIn(None, captured["params"].values())
+
+
 class RepoFilesTest(unittest.TestCase):
     def test_manifest_and_hacs(self):
         manifest = json.loads((PKG / "manifest.json").read_text())
@@ -352,6 +404,9 @@ class RepoFilesTest(unittest.TestCase):
         self.assertIn('customElements.define("wodbuster-card"', card)
         self.assertIn('customElements.define("wodbuster-card-editor"', card)
         self.assertIn("Avísame", card)
+        self.assertIn("wodbuster_auto_switch", card)
+        self.assertIn("auto-toggle", card)
+        self.assertIn("switch", const.PLATFORMS)
 
 
 if __name__ == "__main__":
