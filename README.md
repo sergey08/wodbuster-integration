@@ -1,7 +1,9 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.9** — public beta. Sign-in, agenda, card and manual
-booking and cancellation validated against a real account.
+**Version 0.1.0** — first stable release. Sign-in, agenda, card, manual
+booking, cancelling and moving to another hour validated against a real
+account. Automatic booking, the Sunday opening and the waiting list are
+implemented but not yet validated against a real Sunday opening.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
@@ -136,8 +138,11 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.9** — beta pública. Acceso, agenda, tarjeta y
-reserva y cancelación manuales validados contra una cuenta real.
+**Versión 0.1.0** — primera versión estable. Acceso, agenda, tarjeta,
+reserva manual, borrado y cambio a otra hora validados contra una cuenta
+real. La reserva automática, la apertura del domingo y la lista de espera
+están implementadas pero aún no validadas contra una apertura real de
+domingo.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
 WodBuster. Usa tu cuenta de socio y los mismos endpoints web que la

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.0 (2026-12-28)
+
+First stable release. Same code as 0.1.0-beta.9, which was validated
+against a real account: sign-in with the remembered-device session
+persisted across restarts, week agenda, card with day and hour tabs,
+manual booking, cancelling and moving to another hour the same day,
+gym name and plan line in the header. Automatic booking, the Sunday
+opening and the waiting list are implemented but not yet validated
+against a real Sunday opening.
+
+Primera versión estable. Mismo código que la 0.1.0-beta.9, validada
+contra una cuenta real: acceso con la sesión de dispositivo recordado
+guardada entre reinicios, agenda de la semana, tarjeta con pestañas de
+día y hora, reserva manual, borrado y cambio a otra hora el mismo día,
+nombre del gimnasio y línea de plan en la cabecera. La reserva
+automática, la apertura del domingo y la lista de espera están
+implementadas pero aún no validadas contra una apertura real de
+domingo.
+
 ## 0.1.0-beta.9 (2026-12-28)
 
 Day and hour tabs wrap onto several rows instead of scrolling
