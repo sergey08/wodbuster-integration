@@ -941,5 +941,26 @@ class WodBusterApi:
         if not isinstance(reply, dict) or not isinstance(reply.get("EsCorrecto"), bool):
             raise UnexpectedResponse("response has an unexpected shape")
         needs = reply.get("NeedAdminConfirm")
+        # WodBuster sometimes explains a rejection in a text field;
+        # surface it so the card can show the concrete cause instead
+        # of a generic failure. Field names vary, so look for the
+        # usual ones in Res and at top level.
+        reason = None
+        for source in (reply, body):
+            for key in ("Mensaje", "mensaje", "Error", "error",
+                        "Descripcion", "descripcion", "Texto", "texto",
+                        "Message", "message", "Motivo", "motivo"):
+                value = source.get(key)
+                if isinstance(value, str) and value.strip():
+                    reason = value.strip()[:300]
+                    break
+            if reason:
+                break
+        _LOGGER.debug(
+            "WodBuster %s class %s on %s at %s: correct=%s "
+            "needs_approval=%s reason=%s reply_fields=%s",
+            action, gym_class.id, gym_class.day.isoformat(),
+            gym_class.start.strftime("%H:%M"), reply["EsCorrecto"],
+            needs is True, reason or "-", sorted(reply))
         return {"correct": reply["EsCorrecto"], "needs_confirm": False,
-                "needs_approval": needs is True}
+                "needs_approval": needs is True, "reason": reason}

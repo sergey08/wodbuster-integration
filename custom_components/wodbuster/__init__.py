@@ -102,10 +102,11 @@ def _register_services(hass: HomeAssistant) -> None:
         day = call.data["date"]
         if isinstance(day, str):
             day = date.fromisoformat(day)
+        # Refresh first: polling is minutes apart, and acting on a
+        # stale agenda (old ids, old booked state) is how a same-day
+        # move used to fail intermittently.
+        await coordinator.async_refresh()
         gym_class = _find_class(coordinator, day, call.data["class_id"])
-        if gym_class is None:
-            await coordinator.async_request_refresh()
-            gym_class = _find_class(coordinator, day, call.data["class_id"])
         if gym_class is None:
             raise HomeAssistantError(
                 f"Class {call.data['class_id']} not found on {day.isoformat()}")
@@ -129,7 +130,8 @@ def _register_services(hass: HomeAssistant) -> None:
                 result = await book_replacing_same_day(
                     coordinator.api,
                     (coordinator.data or {}).get("agendas", {}),
-                    gym_class, confirm_cancel=confirm, now=now)
+                    gym_class, confirm_cancel=confirm, now=now,
+                    reload_day=coordinator.api.async_load_day)
             except MoveBlocked as err:
                 await coordinator.async_request_refresh()
                 raise HomeAssistantError(str(err)) from err
@@ -155,7 +157,10 @@ def _register_services(hass: HomeAssistant) -> None:
                 "confirmation_required: late cancellation counts as attended "
                 "and uses a credit; call again with confirm: true")
         if not reply.get("correct"):
-            raise HomeAssistantError("WodBuster rejected the request")
+            reason = reply.get("reason")
+            raise HomeAssistantError(
+                "WodBuster rejected the request"
+                + (f": {reason}" if reason else ""))
         if action == "cancel":
             await coordinator.async_record_manual_cancel(day, gym_class.id)
         await coordinator.async_request_refresh()

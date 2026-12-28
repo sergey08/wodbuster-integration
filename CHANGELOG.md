@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.0-beta.9 (2026-12-28)
+
+Day and hour tabs wrap onto several rows instead of scrolling
+sideways, and tapping an hour after picking another day no longer
+jumps back to today. Moving a booking to another hour the same day
+refreshes the agenda first, verifies the new booking landed in a
+reloaded agenda before cancelling the previous one, retries a
+failed cancellation once after re-checking, and shows WodBuster's
+own rejection reason in the card instead of a generic failure, with
+safe step-by-step logging. Prepared for the Marketplace default
+catalogue: English and Spanish screenshots with fictional data,
+README English first and Spanish after with honest limitations.
+The plan name does arrive (seen in a real account); a next-payment
+date has not been seen yet.
+
+Las pestañas de día y de hora ocupan varias filas en vez de
+desplazarse de lado, y tocar una hora tras elegir otro día ya no
+devuelve a hoy. Cambiar una reserva a otra hora el mismo día
+refresca primero la agenda, comprueba que la reserva nueva ha
+entrado en una agenda recargada antes de borrar la anterior,
+reintenta una vez una cancelación fallida tras volver a comprobar y
+enseña en la tarjeta el motivo de rechazo de WodBuster en vez de un
+fallo genérico, con registro seguro paso a paso. Preparado para el
+catálogo por defecto del Marketplace: capturas en inglés y español
+con datos ficticios, README primero en inglés y después en español
+con limitaciones honestas. El nombre del plan sí llega (visto en una
+cuenta real); la fecha de próximo pago aún no se ha visto.
+
 ## 0.1.0-beta.8 (2026-12-28)
 
 The card no longer stacks every hour of the day: day tabs plus hour

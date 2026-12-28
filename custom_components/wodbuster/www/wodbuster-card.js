@@ -258,10 +258,14 @@ class WodBusterCard extends HTMLElement {
           await this._call(service, gymClass, true);
           return;
         }
-      } else if (message && !message.includes("Failed to call service")) {
+      } else if (message) {
         // Real state from the integration (for example booked in
-        // both after a failed move, or full class keeping yours).
-        window.alert(message);
+        // both after a failed move, or full class keeping yours),
+        // with Home Assistant's "Failed to call service ..." prefix
+        // stripped so the concrete cause is what shows.
+        const clean = message.replace(
+          /^Failed to call service [^.]+\.[^.]*\.\s*/, "");
+        window.alert(clean && clean !== message ? clean : message);
       } else {
         window.alert(this._t().error);
       }
@@ -416,7 +420,7 @@ class WodBusterCard extends HTMLElement {
         .title { font-size: 1.1em; font-weight: 600; color: var(--primary-text-color); margin-bottom: 2px; }
         .plan { color: var(--secondary-text-color); font-size: .9em; margin-bottom: 8px; }
         .hours { padding-bottom: 10px; }
-        .days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+        .days { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; }
         .day { border: 1px solid var(--divider-color); background: var(--card-background-color);
                color: var(--primary-text-color); border-radius: 10px; padding: 6px 10px;
                cursor: pointer; white-space: nowrap; text-transform: capitalize; }
@@ -479,7 +483,7 @@ class WodBusterCard extends HTMLElement {
         ${hourTabs}
         ${body}
       </ha-card>`;
-    this.shadowRoot.querySelectorAll(".day").forEach((el) => {
+    this.shadowRoot.querySelectorAll(".day:not(.hour)").forEach((el) => {
       el.addEventListener("click", () => {
         this._userSelectedDate = el.dataset.date;
         this._selectedDate = el.dataset.date;

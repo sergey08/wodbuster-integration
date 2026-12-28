@@ -1,11 +1,13 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.8** — public beta. Sign-in, agenda, card and manual
+**Version 0.1.0-beta.9** — public beta. Sign-in, agenda, card and manual
 booking and cancellation validated against a real account.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
 which can change without notice. Not affiliated with WodBuster.
+
+<img src="docs/images/card-en.png" width="420" alt="WodBuster card in English with day and hour tabs, one class shown with its slot grid">
 
 ## What it does
 
@@ -13,8 +15,9 @@ which can change without notice. Not affiliated with WodBuster.
   day tabs and hour tabs and shows one hour at a time (opening on the
   hour you are booked into, the next class today, or your
   automatic-booking hour), with capacity, free spots and who is
-  signed up, with photos. The header shows your gym's name and, when
-  WodBuster returns them, your credits left and plan expiry.
+  signed up, with photos. The header shows your gym's name and your
+  plan line: plan name, credits left, plan expiry, direct debit and
+  courtesy days, as WodBuster returns them.
 - Book or cancel any class from the bundled card by tapping a free slot.
   Booking another hour the same day moves your booking: the new class
   is booked first and the previous one cancelled only after, so a
@@ -44,6 +47,8 @@ never written to the Recorder. You can hide them in the options.
 
 With the Home Assistant Marketplace: add this repository as a custom
 repository (category: integration), install **WodBuster** and restart.
+It is being prepared for the default catalogue; until it is accepted
+there, the custom repository is the way in.
 Then add the integration from Settings → Devices & services and sign in
 with the email and password you use in the app. Leave the gym empty to
 detect it from your account, type its name exactly as it appears in the
@@ -99,6 +104,22 @@ the polling interval (5 minutes on Sunday afternoon).
 - If a challenge (for example Cloudflare) blocks a request, the
   integration stops and reports it instead of retrying.
 
+## Limitations
+
+- Unofficial and not affiliated with WodBuster. It signs in with your
+  own member account through the same web session as the app, not an
+  official API, so WodBuster can change or block those endpoints at
+  any time. Google and Microsoft sign-in are not supported.
+- The plan line shows what WodBuster returns: plan name, credits,
+  expiry, direct debit and courtesy days have been seen in real
+  replies. A next-payment date has not been seen yet, so it is only
+  shown if your gym's reply actually includes one.
+- Automatic booking and the Sunday opening are implemented but not
+  yet validated against a real Sunday opening; manual booking,
+  cancelling and moving to another hour the same day are validated.
+- Attendee names and photos mirror what the app already shows you;
+  they are never written to the Recorder and can be hidden.
+
 ## Development
 
 ```bash
@@ -115,7 +136,7 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.8** — beta pública. Acceso, agenda, tarjeta y
+**Versión 0.1.0-beta.9** — beta pública. Acceso, agenda, tarjeta y
 reserva y cancelación manuales validados contra una cuenta real.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
@@ -123,15 +144,18 @@ WodBuster. Usa tu cuenta de socio y los mismos endpoints web que la
 aplicación de WodBuster, que pueden cambiar sin aviso. Sin relación con
 WodBuster.
 
+<img src="docs/images/card-es.png" width="420" alt="Tarjeta WodBuster en español con pestañas de día y hora, una clase con su rejilla de huecos">
+
 ## Qué hace
 
 - La agenda completa de la semana en curso, de lunes a domingo. La
   tarjeta tiene pestañas de día y de hora y enseña una hora cada vez
   (abre en la hora en la que estás apuntado, la próxima clase de hoy o
   tu hora de reserva automática), con aforo, plazas libres y la gente
-  apuntada, con foto. La cabecera enseña el nombre de tu gimnasio y,
-  cuando WodBuster los devuelve, los créditos que te quedan y la
-  caducidad del plan.
+  apuntada, con foto. La cabecera enseña el nombre de tu gimnasio y
+  tu línea de plan: nombre del plan, créditos que te quedan,
+  caducidad, domiciliado y días de cortesía, según los devuelve
+  WodBuster.
 - Apuntarte o borrarte en cualquier clase desde la tarjeta incluida,
   tocando un hueco libre. Apuntarte a otra hora el mismo día mueve tu
   reserva: primero se reserva la clase nueva y solo después se borra
@@ -163,7 +187,8 @@ opciones.
 
 Con el Marketplace de Home Assistant: añade este repositorio como
 repositorio personalizado (categoría: integración), instala
-**WodBuster** y reinicia. Después añade la integración en Ajustes →
+**WodBuster** y reinicia. Se está preparando para el catálogo por
+defecto; hasta que entre, la vía es el repositorio personalizado. Después añade la integración en Ajustes →
 Dispositivos y servicios y entra con el correo y la contraseña de la
 aplicación. Deja el gimnasio vacío para detectarlo desde tu cuenta,
 escribe su nombre tal como aparece en la aplicación (por ejemplo
@@ -222,6 +247,24 @@ el domingo por la tarde).
   en la entrada de configuración.
 - Si un reto (por ejemplo Cloudflare) bloquea una petición, la
   integración se detiene y lo avisa en vez de reintentar.
+
+## Limitaciones
+
+- No oficial y sin relación con WodBuster. Entra con tu cuenta de
+  socio por la misma sesión web que la aplicación, no por una API
+  oficial, así que WodBuster puede cambiar o bloquear esos endpoints
+  en cualquier momento. El acceso con Google o Microsoft no está
+  soportado.
+- La línea de plan enseña lo que WodBuster devuelve: nombre del plan,
+  créditos, caducidad, domiciliado y días de cortesía se han visto en
+  respuestas reales. La fecha de próximo pago aún no se ha visto, así
+  que solo se enseña si la respuesta de tu gimnasio la incluye.
+- La reserva automática y la apertura del domingo están implementadas
+  pero aún no validadas contra una apertura real de domingo; lo
+  manual —reservar, borrar y cambiar de hora el mismo día— sí está
+  validado.
+- Los nombres y fotos de apuntados son los que ya te enseña la
+  aplicación; nunca se guardan en el Recorder y se pueden ocultar.
 
 ## Desarrollo
 

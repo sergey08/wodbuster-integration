@@ -609,6 +609,103 @@ class MoveBookingTest(unittest.TestCase):
             self._run(fake, target, [old])
         self.assertEqual(ctx.exception.result["cancel_failed"][0]["time"],
                          "14:15")
+        # One safe retry, then it reports instead of looping.
+        self.assertEqual(
+            [c[0] for c in fake.calls], ["book", "cancel", "cancel"])
+
+    def test_rejection_reason_reaches_the_card(self):
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {
+            "correct": False, "reason": "Ya tienes una reserva ese día"}})
+        with self.assertRaises(move.MoveBlocked) as ctx:
+            self._run(fake, target, [old])
+        self.assertIn("Ya tienes una reserva ese día", str(ctx.exception))
+
+    def test_move_without_confirm_touches_nothing(self):
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+        with self.assertRaises(move.MoveBlocked) as ctx:
+            asyncio.run(move.book_replacing_same_day(
+                fake, agendas, target, confirm_cancel=False))
+        self.assertIn("confirmation_required", str(ctx.exception))
+        self.assertEqual(fake.calls, [])
+
+    def test_already_booked_target_is_a_no_op(self):
+        target = _cls(9, "17:30", state="Borrable")
+        fake = FakeApi({})
+        result = self._run(fake, target, [])
+        self.assertTrue(result["already_booked"])
+        self.assertEqual(fake.calls, [])
+
+    def test_unverified_booking_never_cancels_old(self):
+        # Book reply says correct, but the reloaded agenda does not
+        # show the new booking: keep the old one, cancel nothing.
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": True}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+
+        async def reload_day(day):
+            return models.DayAgenda(day=day, classes=(target, old))
+
+        with self.assertRaises(move.MoveBlocked):
+            asyncio.run(move.book_replacing_same_day(
+                fake, agendas, target, confirm_cancel=True,
+                reload_day=reload_day))
+        self.assertEqual([c[0] for c in fake.calls], ["book"])
+
+    def test_verified_booking_then_cancel_with_fresh_state(self):
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        booked_target = _cls(9, "17:30", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": True}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+
+        async def reload_day(day):
+            return models.DayAgenda(day=day, classes=(booked_target, old))
+
+        result = asyncio.run(move.book_replacing_same_day(
+            fake, agendas, target, confirm_cancel=True,
+            reload_day=reload_day))
+        self.assertEqual(result["moved_from"][0]["time"], "14:15")
+        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
+
+    def test_cancel_retry_after_reload_shows_it_gone(self):
+        # First cancel reply is a rejection, but the reload shows
+        # the old booking already gone: that is a completed move,
+        # not a partial failure, and no second cancel is sent.
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        booked_target = _cls(9, "17:30", state="Borrable")
+        gone_old = _cls(7, "14:15", state="Inscribible")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": False}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+        reloads = []
+
+        async def reload_day(day):
+            reloads.append(day)
+            if len(reloads) == 1:
+                return models.DayAgenda(
+                    day=day, classes=(booked_target, old))
+            return models.DayAgenda(
+                day=day, classes=(booked_target, gone_old))
+
+        result = asyncio.run(move.book_replacing_same_day(
+            fake, agendas, target, confirm_cancel=True,
+            reload_day=reload_day))
+        self.assertEqual(result["moved_from"][0]["time"], "14:15")
+        self.assertEqual(
+            [c[0] for c in fake.calls], ["book", "cancel"])
 
 
 class CardHourTabsTest(unittest.TestCase):
@@ -660,6 +757,18 @@ console.log(wbDefaultTime({json.dumps(classes)}, {json.dumps(is_today)},
         self.assertIn('this._config.title !== "WodBuster"', card)
         self.assertIn("moveConfirm", card)
         self.assertIn("waitlistKeep", card)
+
+    def test_hour_tabs_do_not_reset_the_picked_day(self):
+        # Hour buttons also carry the .day class; the day handler
+        # must skip them or tapping an hour after picking another
+        # day would jump back to today.
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn('querySelectorAll(".day:not(.hour)")', card)
+
+    def test_tabs_wrap_instead_of_scrolling_sideways(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn("flex-wrap: wrap", card)
+        self.assertNotIn("overflow-x", card)
 
 
 class RepoFilesTest(unittest.TestCase):
