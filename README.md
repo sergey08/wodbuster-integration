@@ -1,11 +1,12 @@
 # WodBuster for Home Assistant
 
-**Version 0.2.0-beta.2** — beta (stable: 0.1.1). Sign-in, agenda,
+**Version 0.2.0-beta.3** — beta (stable: 0.1.1). Sign-in, agenda,
 card, manual booking, cancelling and moving to another hour validated
 against a real account. Tapping an attendee photo shows it enlarged
 with their name (validated), and this beta adds left/right arrows to
 move between the attendees of the same class plus the booked/total
-spots next to the class time. Automatic booking, the Sunday opening and
+spots next to the class time. This beta only changes the
+icon: a neon W with lime discs at the ends, like a barbell. Automatic booking, the Sunday opening and
 the waiting list are implemented but not yet validated against a real
 Sunday opening.
 

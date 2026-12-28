@@ -5,6 +5,14 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.3 (2026-12-29)
+
+Beta: icono nuevo elegido por Iván entre seis opciones, en el estilo
+de sus otros desarrollos: W neón grande con discos lima en los
+extremos, como una barra. Brand completo regenerado (icon 256,
+icon@2x 512, logo 500×200 y logo@2x 1000×400). Sin cambios
+funcionales; incluye las flechas del visor y las plazas de la beta.2.
+
 ## 0.2.0-beta.2 (2026-12-29)
 
 Beta: flechas izquierda/derecha en el visor de foto para cambiar entre
