@@ -38,6 +38,8 @@ const WB_I18N = {
     moveConfirm: "You are booked at {from}. Book {activity} {to} and cancel the {from} booking?",
     moved: "Moved: cancelled {from}, booked {to}.",
     waitlistKeep: "This class is full. Join the waiting list and keep your {from} booking?",
+    close: "Close",
+    viewPhoto: "View photo of {name}",
   },
   es: {
     title: "WodBuster",
@@ -74,6 +76,8 @@ const WB_I18N = {
     moveConfirm: "Estás apuntado a las {from}. ¿Apuntarte a {activity} {to} y borrar la reserva de las {from}?",
     moved: "Cambiado: borrada la de las {from}, reservada la de las {to}.",
     waitlistKeep: "Esta clase está llena. ¿Entrar en lista de espera y mantener tu reserva de las {from}?",
+    close: "Cerrar",
+    viewPhoto: "Ver foto de {name}",
   },
 };
 
@@ -126,6 +130,21 @@ class WodBusterCard extends HTMLElement {
     this._userSelectedDate = null; // set only by tapping a day
     this._userSelectedTime = {}; // date -> time, set only by tapping an hour
     this._busy = new Set();
+    this._lightbox = null; // {name, photo} of the tapped attendee
+    this._onKeydown = (ev) => {
+      if (ev.key === "Escape" && this._lightbox) {
+        this._lightbox = null;
+        this._render();
+      }
+    };
+  }
+
+  connectedCallback() {
+    document.addEventListener("keydown", this._onKeydown);
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener("keydown", this._onKeydown);
   }
 
   setConfig(config) {
@@ -472,6 +491,23 @@ class WodBusterCard extends HTMLElement {
         .toggle.on { background: var(--primary-color); border-color: var(--primary-color); }
         .toggle.on .knob { left: 25px; background: var(--text-primary-color, #fff); }
         .toggle:disabled { opacity: .5; cursor: wait; }
+        button.slot.attendee { border: none; padding: 0; cursor: zoom-in; font: inherit; }
+        button.slot.attendee:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .lightbox { position: fixed; inset: 0; z-index: 999; display: flex;
+                    align-items: center; justify-content: center;
+                    background: rgba(0, 0, 0, .72); padding: 20px; box-sizing: border-box; }
+        .lightbox-figure { margin: 0; max-width: min(92vw, 520px); text-align: center; }
+        .lightbox-figure img { max-width: 100%; max-height: 78vh; border-radius: 16px;
+                               display: block; margin: 0 auto; object-fit: contain; }
+        .lightbox-initials { width: min(70vw, 320px); aspect-ratio: 1; margin: 0 auto;
+                             border-radius: 16px; display: flex; align-items: center;
+                             justify-content: center; font-size: 5em; font-weight: 800;
+                             background: var(--card-background-color);
+                             color: var(--primary-text-color); }
+        .lightbox-name { color: #fff; font-size: 1.3em; font-weight: 700; margin-top: 14px; }
+        .lightbox-close { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px;
+                          border-radius: 50%; border: none; cursor: pointer; font-size: 1.3em;
+                          background: rgba(255, 255, 255, .16); color: #fff; }
       </style>
       <ha-card>
         <div class="title">${this._esc(title)}</div>
@@ -482,7 +518,17 @@ class WodBusterCard extends HTMLElement {
         </div>
         ${hourTabs}
         ${body}
-      </ha-card>`;
+      </ha-card>
+      ${this._lightbox ? `
+      <div class="lightbox" data-action="lightbox-close" role="dialog" aria-modal="true" aria-label="${this._esc(this._lightbox.name)}">
+        <button type="button" class="lightbox-close" data-action="lightbox-close" aria-label="${t.close}">✕</button>
+        <figure class="lightbox-figure">
+          ${this._lightbox.photo
+            ? `<img src="${this._esc(this._lightbox.photo)}" alt="${this._esc(this._lightbox.name)}">`
+            : `<div class="lightbox-initials">${this._esc(this._lightbox.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase())}</div>`}
+          <figcaption class="lightbox-name">${this._esc(this._lightbox.name)}</figcaption>
+        </figure>
+      </div>` : ""}`;
     this.shadowRoot.querySelectorAll(".day:not(.hour)").forEach((el) => {
       el.addEventListener("click", () => {
         this._userSelectedDate = el.dataset.date;
@@ -502,6 +548,22 @@ class WodBusterCard extends HTMLElement {
       el.addEventListener("click", () => {
         const action = el.dataset.action;
         if (action === "auto-toggle") { this._toggleAuto(); return; }
+        if (action === "lightbox-close") {
+          this._lightbox = null;
+          this._render();
+          return;
+        }
+        if (action === "attendee") {
+          const gymClass = this._findClass(el.dataset.date, el.dataset.classId);
+          const person = gymClass && (gymClass.attendees || [])[Number(el.dataset.attendeeIndex)];
+          if (person && (person.photo || person.name)) {
+            this._lightbox = { name: person.name || "", photo: person.photo || null };
+            this._render();
+            const close = this.shadowRoot.querySelector(".lightbox-close");
+            if (close) close.focus();
+          }
+          return;
+        }
         const gymClass = this._findClass(el.dataset.date, el.dataset.classId);
         if (!gymClass) return;
         if (action === "slot") this._onSlot(gymClass);
@@ -535,13 +597,16 @@ class WodBusterCard extends HTMLElement {
     for (let i = 0; i < c.capacity; i += 1) {
       const person = attendees[i];
       if (i < c.booked) {
-        if (person && person.photo) {
-          slots.push(`<div class="slot" title="${this._esc(person.name)}"><img src="${this._esc(person.photo)}" alt="${this._esc(person.name)}" loading="lazy"></div>`);
+        if (person && (person.photo || person.name)) {
+          // Tapping an attendee opens the enlarged photo with
+          // their name; free slots keep their booking tap.
+          const label = this._esc(t.viewPhoto.replace("{name}", person.name || ""));
+          const inner = person.photo
+            ? `<img src="${this._esc(person.photo)}" alt="${this._esc(person.name)}" loading="lazy">`
+            : `<div class="initials">${this._esc(person.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase())}</div>`;
+          slots.push(`<button type="button" class="slot attendee" title="${this._esc(person.name)}" aria-label="${label}" data-action="attendee" data-date="${c.date}" data-class-id="${c.id}" data-attendee-index="${i}">${inner}</button>`);
         } else {
-          const initials = person && person.name
-            ? person.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()
-            : "•";
-          slots.push(`<div class="slot" title="${this._esc(person ? person.name : "")}"><div class="initials">${this._esc(initials)}</div></div>`);
+          slots.push(`<div class="slot"><div class="initials">•</div></div>`);
         }
       } else {
         if (past) {

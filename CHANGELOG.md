@@ -5,6 +5,16 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.1 (2026-12-29)
+
+Beta: al pulsar la foto de un apuntado en la tarjeta se amplía y
+muestra su nombre; se cierra pulsando fuera, en la ✕ o con Escape, sin
+afectar al toque en huecos libres para reservar. README solo en inglés
+con la instalación paso a paso como repositorio personalizado y cómo
+quedará cuando entre en el catálogo por defecto del Marketplace.
+Pendiente de validar en real por Iván antes de la estable 0.2.0 y de
+enviar la PR al catálogo.
+
 ## 0.1.1 (2026-12-28)
 
 Marketplace metadata fix, no functional changes: `hacs.json` now

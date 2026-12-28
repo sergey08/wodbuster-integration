@@ -770,6 +770,25 @@ console.log(wbDefaultTime({json.dumps(classes)}, {json.dumps(is_today)},
         self.assertIn("flex-wrap: wrap", card)
         self.assertNotIn("overflow-x", card)
 
+    def test_attendee_photo_opens_lightbox_with_name(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        # Tapping an attendee (not a free slot) opens the viewer.
+        self.assertIn('data-action="attendee"', card)
+        self.assertIn("data-attendee-index", card)
+        self.assertIn('action === "attendee"', card)
+        self.assertIn("this._lightbox = { name: person.name", card)
+        # Enlarged photo with the name under it, dialog semantics.
+        self.assertIn('class="lightbox"', card)
+        self.assertIn('role="dialog"', card)
+        self.assertIn("lightbox-name", card)
+        # Closes on backdrop/X and with Escape; free slots still book.
+        self.assertIn('data-action="lightbox-close"', card)
+        self.assertIn('ev.key === "Escape"', card)
+        self.assertIn('data-action="slot"', card)
+        # Close/view labels in both card languages.
+        self.assertIn('close: "Close"', card)
+        self.assertIn('close: "Cerrar"', card)
+
 
 class RepoFilesTest(unittest.TestCase):
     def test_manifest_and_hacs(self):

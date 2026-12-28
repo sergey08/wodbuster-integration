@@ -1,9 +1,11 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.1** — stable. Sign-in, agenda, card, manual
-booking, cancelling and moving to another hour validated against a real
-account. Automatic booking, the Sunday opening and the waiting list are
-implemented but not yet validated against a real Sunday opening.
+**Version 0.2.0-beta.1** — beta (stable: 0.1.1). Sign-in, agenda,
+card, manual booking, cancelling and moving to another hour validated
+against a real account. This beta adds tapping an attendee photo to see
+it enlarged with their name. Automatic booking, the Sunday opening and
+the waiting list are implemented but not yet validated against a real
+Sunday opening.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
@@ -17,8 +19,10 @@ which can change without notice. Not affiliated with WodBuster.
   day tabs and hour tabs and shows one hour at a time (opening on the
   hour you are booked into, the next class today, or your
   automatic-booking hour), with capacity, free spots and who is
-  signed up, with photos. The header shows your gym's name and your
-  plan line: plan name, credits left, plan expiry, direct debit and
+  signed up, with photos. Tap an attendee's photo to see it enlarged
+  with their name; tap outside, the ✕ or Escape closes it. The header
+  shows your gym's name and your plan line: plan name, credits left,
+  plan expiry, direct debit and
   courtesy days, as WodBuster returns them.
 - Book or cancel any class from the bundled card by tapping a free slot.
   Booking another hour the same day moves your booking: the new class
@@ -47,12 +51,29 @@ never written to the Recorder. You can hide them in the options.
 
 ## Install
 
-With the Home Assistant Marketplace: add this repository as a custom
-repository (category: integration), install **WodBuster** and restart.
-It is being prepared for the default catalogue; until it is accepted
-there, the custom repository is the way in.
-Then add the integration from Settings → Devices & services and sign in
-with the email and password you use in the app. Leave the gym empty to
+WodBuster is **not in the Marketplace default catalogue yet** — it is
+being prepared for submission — so today it installs as a custom
+repository:
+
+1. In Home Assistant, open the **Marketplace** (HACS) from the sidebar.
+2. Open the **⋮** menu (top right) → **Custom repositories**.
+3. Paste this repository's address,
+   `https://github.com/sergey08/wodbuster-integration`, choose the
+   **Integration** category and click **Add**.
+4. Find **WodBuster** in the Marketplace list, open it and click
+   **Download**. To try a beta instead of the stable release, open the
+   **⋮** menu on its page first, enable **Show beta versions**, and
+   pick the beta in the version selector when downloading.
+5. **Restart Home Assistant** when it asks you to.
+6. Go to **Settings → Devices & services → Add integration**, search
+   for **WodBuster** and sign in (next paragraph).
+7. Add the card to a dashboard (below).
+
+Once it is accepted into the default catalogue, steps 2–3 disappear:
+you will just search for **WodBuster** in the Marketplace and download
+it. Everything after that stays the same.
+
+Sign in with the email and password you use in the app. Leave the gym empty to
 detect it from your account, type its name exactly as it appears in the
 app (for example `Adse Academy`) and the integration resolves and
 verifies its server address, or type the address itself, for example
@@ -78,7 +99,8 @@ week is already visible, it still opens on Sunday. If today is not in
 the agenda shown, it opens on the first future day with published
 classes. A day you pick by hand stays picked across refreshes. The
 card shows the week agenda with classes, slots and attendee photos.
-Tap a free slot (or **Book**) to sign up by hand, **Cancel booking** to
+Tap an attendee's photo to see it enlarged with their name. Tap a free
+slot (or **Book**) to sign up by hand, **Cancel booking** to
 leave a class you are in, and **Notify me** on a full class for the
 waiting list. Manual booking comes first: automatic booking stays off
 until you turn it on with the toggle at the top of the card (or the
