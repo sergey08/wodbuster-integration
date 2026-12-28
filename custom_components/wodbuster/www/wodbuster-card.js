@@ -157,6 +157,7 @@ class WodBusterCard extends HTMLElement {
   }
 
   async _call(service, gymClass, confirm) {
+    if (this._isPast(gymClass)) return;
     const key = `${gymClass.date}:${gymClass.id}`;
     if (this._busy.has(key)) return;
     this._busy.add(key);
@@ -184,7 +185,14 @@ class WodBusterCard extends HTMLElement {
     }
   }
 
+  _isPast(c) {
+    if (c.state === "Finalizada") return true;
+    const start = new Date(`${c.date}T${String(c.time || "00:00").slice(0, 5)}:00`);
+    return !Number.isNaN(start.getTime()) && start <= new Date();
+  }
+
   _onSlot(gymClass) {
+    if (this._isPast(gymClass)) return;
     const t = this._t();
     if (gymClass.booked_by_me) {
       const question = gymClass.full
@@ -258,6 +266,8 @@ class WodBusterCard extends HTMLElement {
         .class { border: 1px solid var(--divider-color); border-radius: 14px;
                  padding: 10px; margin-bottom: 10px; }
         .class.booked { border-color: var(--primary-color); }
+        .class.past { opacity: .55; }
+        .day.past { opacity: .55; }
         .head { display: flex; justify-content: space-between; align-items: baseline; }
         .activity { font-size: 1.25em; font-weight: 800; letter-spacing: .02em;
                     color: var(--primary-text-color); text-transform: uppercase; }
@@ -303,7 +313,7 @@ class WodBusterCard extends HTMLElement {
         <div class="title">${this._esc(this._config.title || t.title)}</div>
         ${autoRow}
         <div class="days">
-          ${days.map((d) => `<button class="day ${d.date === this._selectedDate ? "selected" : ""} ${d.date === todayIso ? "today" : ""}" data-date="${d.date}">${dayLabel(d.date)}</button>`).join("")}
+          ${days.map((d) => `<button class="day ${d.date === this._selectedDate ? "selected" : ""} ${d.date === todayIso ? "today" : ""} ${d.date < todayIso ? "past" : ""}" data-date="${d.date}">${dayLabel(d.date)}</button>`).join("")}
         </div>
         ${body}
       </ha-card>`;
@@ -338,6 +348,7 @@ class WodBusterCard extends HTMLElement {
   }
 
   _classHtml(c, t, showAttendees) {
+    const past = this._isPast(c);
     const attendees = showAttendees ? (c.attendees || []) : [];
     const slots = [];
     for (let i = 0; i < c.capacity; i += 1) {
@@ -352,15 +363,21 @@ class WodBusterCard extends HTMLElement {
           slots.push(`<div class="slot" title="${this._esc(person ? person.name : "")}"><div class="initials">${this._esc(initials)}</div></div>`);
         }
       } else {
-        const clickable = c.state === "Inscribible" && !c.booked_by_me;
-        slots.push(`<div class="slot free" ${clickable ? `data-action="slot" data-date="${c.date}" data-class-id="${c.id}"` : ""}></div>`);
+        if (past) {
+          slots.push(`<div class="slot empty"></div>`);
+        } else {
+          const clickable = c.state === "Inscribible" && !c.booked_by_me;
+          slots.push(`<div class="slot free" ${clickable ? `data-action="slot" data-date="${c.date}" data-class-id="${c.id}"` : ""}></div>`);
+        }
       }
     }
     let status = "";
     let button = "";
     const busy = this._busy.has(`${c.date}:${c.id}`);
-    if (c.state === "Finalizada") {
-      status = t.finished;
+    if (past) {
+      status = c.booked_by_me
+        ? `<span class="status booked">${t.booked}</span> · ${t.finished}`
+        : t.finished;
     } else if (c.booked_by_me) {
       status = `<span class="status booked">${t.booked}</span>`;
       button = `<button class="action secondary" data-action="cancel" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.cancel}</button>`;
@@ -380,7 +397,7 @@ class WodBusterCard extends HTMLElement {
       ? `<div class="foot"><span>${t.attendees}: ${attendees.map((a) => this._esc(a.name)).join(", ")}</span></div>`
       : "";
     return `
-      <div class="class ${c.booked_by_me ? "booked" : ""}">
+      <div class="class ${c.booked_by_me ? "booked" : ""} ${past ? "past" : ""}">
         <div class="head"><span class="activity">${this._esc(c.activity)}</span><span class="time">${this._esc(c.time)}</span></div>
         <div class="grid">${slots.join("")}</div>
         ${names}

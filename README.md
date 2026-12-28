@@ -1,7 +1,7 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.4** — public beta. Sign-in validated against a real
-account; agenda, card and manual booking are being validated now.
+**Version 0.1.0-beta.5** — public beta. Sign-in, agenda, card and manual
+booking and cancellation validated against a real account.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
@@ -12,7 +12,10 @@ which can change without notice. Not affiliated with WodBuster.
 - The full agenda of the current week, Monday to Sunday, class by class:
   time, activity, capacity, free spots and who is signed up, with photos.
 - Book or cancel any class from the bundled card by tapping a free slot.
-  Full classes get a "Notify me" button for the waiting list.
+  Full classes get a "Notify me" button for the waiting list. Past days
+  and classes that already started are dimmed and read-only: free slots
+  show no "+" and cannot be tapped, and the booking services reject
+  classes that already started.
 - Automatic booking at a time and on weekdays you choose, as soon as the
   gym publishes the week. It polls more often on Sunday afternoon, when
   many gyms open the new week, and joins the waiting list automatically
@@ -95,8 +98,8 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.4** — beta pública. Acceso validado contra una cuenta
-real; agenda, tarjeta y reserva manual se están validando ahora.
+**Versión 0.1.0-beta.5** — beta pública. Acceso, agenda, tarjeta y
+reserva y cancelación manuales validados contra una cuenta real.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
 WodBuster. Usa tu cuenta de socio y los mismos endpoints web que la
@@ -110,7 +113,10 @@ WodBuster.
   foto.
 - Apuntarte o borrarte en cualquier clase desde la tarjeta incluida,
   tocando un hueco libre. Si la clase está llena, botón «Avísame» para
-  la lista de espera.
+  la lista de espera. Los días pasados y las clases ya empezadas se ven
+  atenuados y de solo lectura: los huecos libres no llevan «+» ni se
+  pueden tocar, y los servicios de reserva rechazan clases ya
+  empezadas.
 - Reserva automática a la hora y los días que elijas, en cuanto el
   gimnasio publique la semana. Consulta más a menudo el domingo por la
   tarde, cuando muchos gimnasios abren la semana nueva, y entra solo en

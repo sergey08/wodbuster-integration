@@ -390,6 +390,39 @@ class FreshInstanceTest(unittest.TestCase):
         self.assertNotIn(None, captured["params"].values())
 
 
+class PastClassTest(unittest.TestCase):
+    def _class(self, day, at=time(14, 15), state="Inscribible"):
+        return models.GymClass(id="7", day=day, start=at, activity="TORSO",
+                               capacity=18, state=state)
+
+    def test_past_day_and_earlier_today_are_past(self):
+        now = datetime(2026, 12, 29, 15, 0)
+        self.assertTrue(self._class(date(2026, 12, 28)).is_past(now))
+        self.assertTrue(self._class(date(2026, 12, 29)).is_past(now))
+        self.assertTrue(self._class(date(2026, 12, 29), time(15, 0)).is_past(now))
+
+    def test_future_class_is_not_past(self):
+        now = datetime(2026, 12, 29, 15, 0)
+        self.assertFalse(self._class(date(2026, 12, 29), time(17, 30)).is_past(now))
+        self.assertFalse(self._class(date(2026, 12, 30)).is_past(now))
+
+    def test_finished_state_is_past(self):
+        now = datetime(2026, 12, 29, 9, 0)
+        finished = self._class(date(2026, 12, 29), state="Finalizada")
+        self.assertTrue(finished.is_past(now))
+
+    def test_card_past_slots_have_no_plus_or_action(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn("slot empty", card)
+        self.assertIn("class.past", card)
+        self.assertIn("if (this._isPast(gymClass)) return;", card)
+
+    def test_service_rejects_past_classes(self):
+        init = (PKG / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("gym_class.is_past(now)", init)
+        self.assertIn("has already started or finished", init)
+
+
 class RepoFilesTest(unittest.TestCase):
     def test_manifest_and_hacs(self):
         manifest = json.loads((PKG / "manifest.json").read_text())

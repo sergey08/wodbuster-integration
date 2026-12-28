@@ -58,6 +58,13 @@ class GymClass:
     def is_finished(self):
         return self.state == "Finalizada"
 
+    def is_past(self, now):
+        """True once the class start has passed (local wall time) or it finished."""
+        if self.is_finished:
+            return True
+        local_now = now.replace(tzinfo=None) if now.tzinfo else now
+        return datetime.combine(self.day, self.start) <= local_now
+
     @property
     def start_datetime(self):
         return datetime.combine(self.day, self.start, tzinfo=timezone.utc)

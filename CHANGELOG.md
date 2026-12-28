@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.0-beta.5 (2026-12-28)
+
+Past classes are read-only. Manual booking and cancellation from the
+card were validated against a real account in beta.4, but past days
+still showed free slots with a "+" as if they could be booked. Past
+days and classes that already started today are now dimmed, free slots
+show no "+" and cannot be tapped, there is no Book or Notify me button
+in the past, and a past booking stays visible as history with no
+actions. The booking services also reject classes that already
+started or finished, so automations cannot book into the past.
+
+Las clases pasadas son de solo lectura. Apuntarse y borrarse a mano
+desde la tarjeta se validó contra una cuenta real en la beta.4, pero
+los días pasados seguían enseñando huecos libres con «+» como si se
+pudieran reservar. Los días pasados y las clases ya empezadas hoy se
+ven atenuados, los huecos libres no llevan «+» ni se pueden tocar, no
+hay botón Apuntarme ni Avísame en el pasado y una reserva pasada se
+queda visible como histórico, sin acciones. Los servicios de reserva
+también rechazan clases ya empezadas o finalizadas, para que una
+automatización no reserve en el pasado.
+
 ## 0.1.0-beta.4 (2026-12-28)
 
 Startup fix and manual-first card. Sign-in was validated against a

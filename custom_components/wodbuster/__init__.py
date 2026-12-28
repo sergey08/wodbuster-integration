@@ -2,7 +2,8 @@
 
 import json
 import logging
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 
 import voluptuous as vol
@@ -106,6 +107,11 @@ def _register_services(hass: HomeAssistant) -> None:
         if gym_class is None:
             raise HomeAssistantError(
                 f"Class {call.data['class_id']} not found on {day.isoformat()}")
+        now = datetime.now(ZoneInfo(hass.config.time_zone))
+        if gym_class.is_past(now):
+            raise HomeAssistantError(
+                f"Class {call.data['class_id']} on {day.isoformat()} "
+                "has already started or finished")
         confirm = bool(call.data.get("confirm"))
         if action == "cancel" and gym_class.full and not confirm:
             raise HomeAssistantError(
