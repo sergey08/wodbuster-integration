@@ -1,0 +1,247 @@
+"""Offline tests: parsers, auto-booking decisions and agenda dates.
+
+No network and no Home Assistant: the pure modules are loaded directly,
+bypassing the package __init__ (which imports Home Assistant).
+"""
+
+import importlib.util
+import json
+import pathlib
+import sys
+import types
+import unittest
+from datetime import date, datetime, time, timedelta, timezone
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PKG = ROOT / "custom_components" / "wodbuster"
+
+
+def load(name):
+    full = f"wodbuster.{name}"
+    if full in sys.modules:
+        return sys.modules[full]
+    if "wodbuster" not in sys.modules:
+        package = types.ModuleType("wodbuster")
+        package.__path__ = [str(PKG)]
+        sys.modules["wodbuster"] = package
+    spec = importlib.util.spec_from_file_location(full, PKG / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[full] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+const = load("const")
+errors = load("errors")
+models = load("models")
+api = load("api")
+auto = load("auto_book")
+
+MONDAY = date(2026, 12, 28)  # a Monday
+
+
+def class_body(day, *, state="Inscribible", capacity=18, attendees=2,
+               activity="TORSO", at="14:15:00", class_id=7, waiting=False):
+    return {
+        "ToDay": int(api.ticks_of(day)),
+        "Data": [{
+            "Hora": at,
+            "Valores": [{
+                "TipoEstado": state,
+                "BorrableAviso": waiting,
+                "Valor": {
+                    "Id": class_id,
+                    "Nombre": activity,
+                    "Plazas": capacity,
+                    "HoraComienzo": at,
+                    "AtletasEntrenando": [
+                        {"Id": 100 + i, "DisplayName": f"Person {i}",
+                         "UrlFoto": f"https://example.invalid/{i}.jpg"}
+                        for i in range(attendees)
+                    ],
+                    "AtletasEnListaDeEspera": 3,
+                },
+            }],
+        }],
+    }
+
+
+def agenda(day, **kwargs):
+    return api.parse_day(day, class_body(day, **kwargs))
+
+
+class ParseDayTest(unittest.TestCase):
+    def test_attendees_names_and_photos_kept(self):
+        day = agenda(MONDAY)
+        gym_class = day.classes[0]
+        self.assertEqual(gym_class.activity, "TORSO")
+        self.assertEqual(gym_class.capacity, 18)
+        self.assertEqual(gym_class.booked_count, 2)
+        self.assertEqual(gym_class.free_spots, 16)
+        self.assertEqual(gym_class.attendees[0].name, "Person 0")
+        self.assertTrue(gym_class.attendees[0].photo.endswith("/0.jpg"))
+        self.assertEqual(gym_class.waitlist_count, 3)
+
+    def test_hide_attendees_option(self):
+        gym_class = agenda(MONDAY).classes[0]
+        self.assertIn("attendees", gym_class.as_dict(show_attendees=True))
+        self.assertNotIn("attendees", gym_class.as_dict(show_attendees=False))
+
+    def test_wrong_day_rejected(self):
+        with self.assertRaises(errors.UnexpectedResponse):
+            api.parse_day(MONDAY + timedelta(days=1), class_body(MONDAY))
+
+    def test_unpublished_day_opens_in(self):
+        body = {"ToDay": int(api.ticks_of(MONDAY)), "Data": [],
+                "SegundosHastaPublicacion": 3600, "TipoNoClases": ""}
+        day = api.parse_day(MONDAY, body)
+        self.assertEqual(day.classes, ())
+        self.assertEqual(day.opens_in_seconds, 3600)
+        self.assertFalse(day.published)
+
+    def test_waiting_flag_only_when_state_empty(self):
+        gym_class = agenda(MONDAY, state="", waiting=True).classes[0]
+        self.assertTrue(gym_class.waiting)
+
+
+class ParseServicesTest(unittest.TestCase):
+    def test_credits_and_bookings(self):
+        epoch = date(1970, 1, 1)
+        ticks = lambda d: (d - epoch).days * 86400  # noqa: E731
+        body = {
+            "Desde": ticks(MONDAY), "Hasta": ticks(MONDAY + timedelta(days=30)),
+            "Bonos": 5, "BonosFechaFin": ticks(date(2027, 1, 31)),
+            "Reservas": [{"Fecha": ticks(MONDAY), "Clases": [
+                {"Id": 7, "Hora": "14:15:00", "Perdida": False, "Borrada": False},
+                {"Id": 8, "Hora": "18:30:00", "Perdida": False, "Borrada": True},
+            ]}],
+            "Espera": [{"Fecha": ticks(MONDAY + timedelta(days=1)), "Clases": [
+                {"Id": 9, "Hora": "14:15:00"}]}],
+        }
+        info = api.parse_services(body)
+        self.assertEqual(info.credits, 5)
+        self.assertEqual(info.credits_expires, date(2027, 1, 31))
+        self.assertEqual([b.id for b in info.bookings], ["7", "9"])
+        self.assertTrue(info.bookings[1].waiting)
+
+
+class BoxTest(unittest.TestCase):
+    def test_parse_box(self):
+        self.assertEqual(api.parse_box("https://AdseAcademy.wodbuster.com/"),
+                         "adseacademy.wodbuster.com")
+        for bad in ("wodbuster.com", "evil.example.com", "", "a b.wodbuster.com"):
+            with self.assertRaises(errors.ConfigError):
+                api.parse_box(bad)
+
+    def test_platform_url(self):
+        self.assertTrue(api.is_platform_url("https://adseacademy.wodbuster.com/x"))
+        self.assertFalse(api.is_platform_url("http://adseacademy.wodbuster.com/x"))
+        self.assertFalse(api.is_platform_url("https://evil.example.com/x"))
+
+
+class AgendaDatesTest(unittest.TestCase):
+    def test_week_monday_to_sunday(self):
+        dates = auto.week_dates(date(2026, 12, 30))
+        self.assertEqual(dates[0], MONDAY)
+        self.assertEqual(dates[-1], date(2027, 1, 3))
+
+    def test_sunday_afternoon_polls_next_week(self):
+        sunday_morning = datetime(2027, 1, 3, 10, 0, tzinfo=timezone.utc)
+        sunday_afternoon = datetime(2027, 1, 3, 17, 0, tzinfo=timezone.utc)
+        self.assertEqual(len(auto.agenda_dates(sunday_morning)), 7)
+        dates = auto.agenda_dates(sunday_afternoon)
+        self.assertEqual(len(dates), 14)
+        self.assertEqual(dates[-1], date(2027, 1, 10))
+        self.assertEqual(auto.poll_minutes(sunday_afternoon, 30), 5)
+        self.assertEqual(auto.poll_minutes(sunday_morning, 30), 30)
+
+
+class AutoBookTest(unittest.TestCase):
+    def setUp(self):
+        self.rule = auto.AutoRule(enabled=True, at=time(14, 15),
+                                  weekdays=(0, 1, 2, 3, 4), waitlist=True)
+        self.now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)  # Sunday
+
+    def agendas(self, **kwargs):
+        return {MONDAY + timedelta(days=i): agenda(
+            MONDAY + timedelta(days=i), class_id=10 + i, **kwargs)
+            for i in range(7)}
+
+    def test_books_weekdays_only(self):
+        actions = auto.decide(self.agendas(), self.rule, set(), self.now)
+        self.assertEqual([a.action for a in actions], ["book"] * 5)
+        self.assertEqual([a.gym_class.day.weekday() for a in actions],
+                         [0, 1, 2, 3, 4])
+
+    def test_activity_changes_by_day_time_rule_still_books(self):
+        agendas = {}
+        for i, activity in enumerate(
+                ["TORSO", "PIERNA", "EMPUJES", "TRACCIONES", "FULLBODY"]):
+            day = MONDAY + timedelta(days=i)
+            agendas[day] = agenda(day, activity=activity, class_id=20 + i)
+        actions = auto.decide(agendas, self.rule, set(), self.now)
+        self.assertEqual(len(actions), 5)
+
+    def test_full_class_joins_waitlist(self):
+        actions = auto.decide(
+            self.agendas(state="Avisable", attendees=18),
+            self.rule, set(), self.now)
+        self.assertEqual([a.action for a in actions], ["waitlist_join"] * 5)
+
+    def test_manual_cancellation_never_rebooked(self):
+        cancelled = {auto.cancelled_key(MONDAY, "10")}
+        actions = auto.decide(self.agendas(), self.rule, cancelled, self.now)
+        self.assertEqual(len(actions), 4)
+        self.assertNotIn(MONDAY, [a.gym_class.day for a in actions])
+
+    def test_already_booked_and_past_skipped(self):
+        self.assertEqual(auto.decide(
+            self.agendas(state="Borrable"), self.rule, set(), self.now), [])
+        later = datetime(2027, 1, 5, 9, 0, tzinfo=timezone.utc)
+        self.assertEqual(auto.decide(self.agendas(), self.rule, set(), later), [])
+
+    def test_disabled_rule_does_nothing(self):
+        rule = auto.AutoRule(enabled=False)
+        self.assertEqual(auto.decide(self.agendas(), rule, set(), self.now), [])
+
+    def test_not_booked_warning_targets(self):
+        monday_morning = datetime(2026, 12, 28, 9, 0, tzinfo=timezone.utc)
+        targets = auto.not_booked_targets(
+            self.agendas(state="Avisable", attendees=18),
+            self.rule, set(), monday_morning)
+        self.assertEqual([c.day for c in targets],
+                         [MONDAY, MONDAY + timedelta(days=1)])
+        cancelled = {auto.cancelled_key(MONDAY, "10")}
+        targets = auto.not_booked_targets(
+            self.agendas(state="Avisable", attendees=18),
+            self.rule, cancelled, monday_morning)
+        self.assertEqual([c.day for c in targets], [MONDAY + timedelta(days=1)])
+
+    def test_rule_from_options(self):
+        rule = auto.AutoRule.from_options({
+            "auto_enabled": True, "auto_time": "14:15:00",
+            "auto_weekdays": ["mon", "wed"], "auto_waitlist": False})
+        self.assertTrue(rule.enabled)
+        self.assertEqual(rule.at, time(14, 15))
+        self.assertEqual(rule.weekdays, (0, 2))
+        self.assertFalse(rule.waitlist)
+
+
+class RepoFilesTest(unittest.TestCase):
+    def test_manifest_and_hacs(self):
+        manifest = json.loads((PKG / "manifest.json").read_text())
+        hacs = json.loads((ROOT / "hacs.json").read_text())
+        self.assertEqual(manifest["domain"], "wodbuster")
+        self.assertTrue(manifest["config_flow"])
+        self.assertTrue(hacs["zip_release"])
+        self.assertEqual(hacs["filename"], "wodbuster.zip")
+
+    def test_card_registered_and_editor(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn('customElements.define("wodbuster-card"', card)
+        self.assertIn('customElements.define("wodbuster-card-editor"', card)
+        self.assertIn("Avísame", card)
+
+
+if __name__ == "__main__":
+    unittest.main()

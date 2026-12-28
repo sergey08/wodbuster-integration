@@ -1,0 +1,11 @@
+Third-party attribution
+
+The WodBuster member web endpoints, ASP.NET login form fields and class
+state names used by this integration were documented by wodbuster-cli
+(https://github.com/javierborrallo/wodbuster-cli), Copyright (c) 2026
+javierborrallo, MIT License. The client in
+custom_components/wodbuster/api.py is an independent async
+reimplementation for Home Assistant based on that documented behaviour.
+
+WodBuster is a trademark of its owner. This project is unofficial and is
+not affiliated with or endorsed by WodBuster.

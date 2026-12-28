@@ -1,0 +1,105 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Entrar en WodBuster",
+        "description": "Usa el correo y la contraseña de la aplicación de WodBuster. Deja el gimnasio vacío y lo detectamos desde tu cuenta. El acceso con Google o Microsoft no está soportado.",
+        "data": {
+          "email": "Correo",
+          "password": "Contraseña",
+          "box": "Gimnasio (opcional, por ejemplo mybox.wodbuster.com)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "WodBuster ha rechazado el correo o la contraseña. Revísalos antes de reintentar: los intentos fallidos están limitados.",
+      "invalid_box": "Esa dirección de gimnasio no es válida. Es del tipo mybox.wodbuster.com.",
+      "box_not_found": "No hemos podido detectar tu gimnasio. Escribe su dirección, por ejemplo mybox.wodbuster.com.",
+      "cannot_connect": "No se ha podido contactar con WodBuster. Inténtalo en unos minutos."
+    },
+    "abort": {
+      "already_configured": "Esta cuenta de WodBuster ya está configurada."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de WodBuster",
+        "description": "La reserva automática te apunta a la hora y los días elegidos en cuanto abra la semana. Una clase que borres a mano nunca se vuelve a reservar ese día.",
+        "data": {
+          "auto_enabled": "Reservar automáticamente",
+          "auto_time": "Hora de la reserva automática",
+          "auto_weekdays": "Días de la reserva automática",
+          "auto_waitlist": "Entrar en lista de espera automáticamente si está llena",
+          "show_attendees": "Ver la gente apuntada (nombres y fotos)",
+          "notify_not_booked": "Avísame si no estoy apuntado",
+          "poll_minutes": "Consultar la agenda cada (minutos)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Lunes",
+        "tue": "Martes",
+        "wed": "Miércoles",
+        "thu": "Jueves",
+        "fri": "Viernes",
+        "sat": "Sábado",
+        "sun": "Domingo"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "agenda": {
+        "name": "Agenda"
+      },
+      "next_booking": {
+        "name": "Próxima reserva"
+      },
+      "credits": {
+        "name": "Créditos"
+      },
+      "bookings": {
+        "name": "Reservas"
+      }
+    },
+    "binary_sensor": {
+      "booked_today": {
+        "name": "Apuntado hoy"
+      },
+      "booked_tomorrow": {
+        "name": "Apuntado mañana"
+      }
+    },
+    "calendar": {
+      "bookings_calendar": {
+        "name": "Reservas"
+      }
+    }
+  },
+  "services": {
+    "book": {
+      "name": "Apuntarse a una clase",
+      "description": "Apuntarse a una clase de WodBuster."
+    },
+    "cancel": {
+      "name": "Borrar una reserva",
+      "description": "Borrar una reserva de WodBuster."
+    },
+    "waitlist_join": {
+      "name": "Entrar en lista de espera",
+      "description": "Entrar en la lista de espera de una clase llena."
+    },
+    "waitlist_leave": {
+      "name": "Salir de la lista de espera",
+      "description": "Salir de la lista de espera de una clase."
+    },
+    "refresh": {
+      "name": "Actualizar",
+      "description": "Actualizar la agenda ahora."
+    }
+  }
+}

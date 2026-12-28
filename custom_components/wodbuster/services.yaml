@@ -1,0 +1,89 @@
+book:
+  name: Book a class
+  description: Sign up for a WodBuster class.
+  fields:
+    class_id:
+      name: Class ID
+      description: Class identifier from the agenda sensor attributes.
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      description: Day of the class.
+      required: true
+      selector:
+        date:
+    entry_id:
+      name: Config entry
+      description: Only needed with more than one WodBuster account.
+      selector:
+        text:
+cancel:
+  name: Cancel a booking
+  description: Cancel a WodBuster booking. A full class or a late cancellation needs confirm true.
+  fields:
+    class_id:
+      name: Class ID
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      required: true
+      selector:
+        date:
+    confirm:
+      name: Confirm
+      description: Confirm cancelling a full class or a late cancellation.
+      default: false
+      selector:
+        boolean:
+    entry_id:
+      name: Config entry
+      selector:
+        text:
+waitlist_join:
+  name: Join the waiting list
+  description: Join the waiting list of a full WodBuster class.
+  fields:
+    class_id:
+      name: Class ID
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      required: true
+      selector:
+        date:
+    entry_id:
+      name: Config entry
+      selector:
+        text:
+waitlist_leave:
+  name: Leave the waiting list
+  description: Leave the waiting list of a WodBuster class.
+  fields:
+    class_id:
+      name: Class ID
+      required: true
+      selector:
+        text:
+    date:
+      name: Date
+      required: true
+      selector:
+        date:
+    entry_id:
+      name: Config entry
+      selector:
+        text:
+refresh:
+  name: Refresh
+  description: Refresh the WodBuster agenda now.
+  fields:
+    entry_id:
+      name: Config entry
+      selector:
+        text:

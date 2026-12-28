@@ -1,0 +1,396 @@
+/* WodBuster card: week agenda mirroring the app.
+ * Day selector, classes by hour, slot grid with attendee photos,
+ * tap a free slot to book, "Notify me" button when full.
+ */
+const WB_I18N = {
+  en: {
+    title: "WodBuster",
+    noAgenda: "No WodBuster agenda found. Add the integration first.",
+    noClasses: "No classes this day.",
+    notPublished: "This day is not published yet.",
+    finished: "Finished",
+    booked: "You are booked",
+    waiting: "On the waiting list",
+    full: "Full",
+    free: "free spots",
+    notifyMe: "Notify me",
+    leaveWaitlist: "Leave waiting list",
+    cancel: "Cancel booking",
+    book: "Book",
+    confirmBook: "Book",
+    confirmCancel: "Cancel your booking for",
+    confirmCancelFull: "This class is full: you may not get the spot back. Cancel anyway?",
+    confirmLate: "Late cancellation: the class counts as attended and uses a credit. Cancel anyway?",
+    today: "Today",
+    attendees: "Signed up",
+    editorTitle: "Title",
+    editorShowAttendees: "Show attendee photos",
+    error: "Something went wrong. Check Home Assistant notifications.",
+  },
+  es: {
+    title: "WodBuster",
+    noAgenda: "No se encuentra la agenda de WodBuster. Añade primero la integración.",
+    noClasses: "No hay clases este día.",
+    notPublished: "Este día aún no está publicado.",
+    finished: "Finalizada",
+    booked: "Estás apuntado",
+    waiting: "En lista de espera",
+    full: "Completa",
+    free: "plazas libres",
+    notifyMe: "Avísame",
+    leaveWaitlist: "Salir de la lista de espera",
+    cancel: "Borrar reserva",
+    book: "Apuntarme",
+    confirmBook: "Apuntarte a",
+    confirmCancel: "¿Borrar tu reserva de",
+    confirmCancelFull: "La clase está llena: puede que no recuperes la plaza. ¿Borrar igualmente?",
+    confirmLate: "Cancelación tardía: la clase cuenta como asistida y gasta un crédito. ¿Borrar igualmente?",
+    today: "Hoy",
+    attendees: "Apuntados",
+    editorTitle: "Título",
+    editorShowAttendees: "Ver fotos de los apuntados",
+    error: "Algo ha fallado. Revisa las notificaciones de Home Assistant.",
+  },
+};
+
+function wbLang(hass) {
+  const lang = (hass && hass.language) || "en";
+  return WB_I18N[lang.slice(0, 2)] ? lang.slice(0, 2) : "en";
+}
+
+class WodBusterCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._selectedDate = null; // survives sensor updates
+    this._busy = new Set();
+  }
+
+  setConfig(config) {
+    this._config = config || {};
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  getCardSize() {
+    return 6;
+  }
+
+  static getConfigElement() {
+    return document.createElement("wodbuster-card-editor");
+  }
+
+  static getStubConfig() {
+    return { type: "custom:wodbuster-card" };
+  }
+
+  _t() {
+    return WB_I18N[wbLang(this._hass)];
+  }
+
+  _days() {
+    if (!this._hass) return [];
+    const days = [];
+    for (const [entityId, state] of Object.entries(this._hass.states)) {
+      const attrs = state.attributes || {};
+      if (!attrs.wodbuster_day || !attrs.date) continue;
+      if (this._config.entities && !this._config.entities.includes(entityId)) continue;
+      days.push({
+        entityId,
+        date: attrs.date,
+        weekday: attrs.weekday,
+        published: attrs.published !== false,
+        classes: attrs.classes || [],
+      });
+      if (attrs.next_date) {
+        days.push({
+          entityId,
+          date: attrs.next_date,
+          weekday: attrs.weekday,
+          published: attrs.next_published !== false,
+          classes: attrs.next_classes || [],
+          nextWeek: true,
+        });
+      }
+    }
+    days.sort((a, b) => a.date.localeCompare(b.date));
+    return days;
+  }
+
+  async _call(service, gymClass, confirm) {
+    const key = `${gymClass.date}:${gymClass.id}`;
+    if (this._busy.has(key)) return;
+    this._busy.add(key);
+    this._render();
+    try {
+      await this._hass.callService("wodbuster", service, {
+        class_id: gymClass.id,
+        date: gymClass.date,
+        ...(confirm ? { confirm: true } : {}),
+      });
+    } catch (err) {
+      const message = String((err && err.message) || err);
+      if (message.includes("confirmation_required")) {
+        if (window.confirm(this._t().confirmLate)) {
+          this._busy.delete(key);
+          await this._call(service, gymClass, true);
+          return;
+        }
+      } else {
+        window.alert(this._t().error);
+      }
+    } finally {
+      this._busy.delete(key);
+      this._render();
+    }
+  }
+
+  _onSlot(gymClass) {
+    const t = this._t();
+    if (gymClass.booked_by_me) {
+      const question = gymClass.full
+        ? t.confirmCancelFull
+        : `${t.confirmCancel} ${gymClass.activity} ${gymClass.time}?`;
+      if (window.confirm(question)) {
+        this._call("cancel", gymClass, gymClass.full);
+      }
+    } else if (!gymClass.full && gymClass.state === "Inscribible") {
+      if (window.confirm(`${t.confirmBook} ${gymClass.activity} ${gymClass.time}?`)) {
+        this._call("book", gymClass, false);
+      }
+    }
+  }
+
+  _esc(text) {
+    return String(text == null ? "" : text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  _render() {
+    if (!this.shadowRoot) return;
+    const t = this._t();
+    const days = this._days();
+    const today = new Date();
+    const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    if (!this._selectedDate || !days.some((d) => d.date === this._selectedDate)) {
+      const upcoming = days.find((d) => d.date >= todayIso);
+      this._selectedDate = upcoming ? upcoming.date : (days[0] && days[0].date);
+    }
+    const selected = days.find((d) => d.date === this._selectedDate);
+    const showAttendees = this._config.show_attendees !== false;
+    const lang = wbLang(this._hass);
+    const dayLabel = (iso) => {
+      const d = new Date(`${iso}T12:00:00`);
+      return d.toLocaleDateString(lang === "es" ? "es-ES" : "en-GB",
+        { weekday: "short", day: "numeric" });
+    };
+    let body = "";
+    if (!days.length) {
+      body = `<div class="empty">${t.noAgenda}</div>`;
+    } else if (!selected || !selected.published) {
+      body = `<div class="empty">${t.notPublished}</div>`;
+    } else if (!selected.classes.length) {
+      body = `<div class="empty">${t.noClasses}</div>`;
+    } else {
+      body = selected.classes.map((c) => this._classHtml(c, t, showAttendees)).join("");
+    }
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; }
+        ha-card { padding: 12px; }
+        .title { font-size: 1.1em; font-weight: 600; color: var(--primary-text-color); margin-bottom: 8px; }
+        .days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+        .day { border: 1px solid var(--divider-color); background: var(--card-background-color);
+               color: var(--primary-text-color); border-radius: 10px; padding: 6px 10px;
+               cursor: pointer; white-space: nowrap; text-transform: capitalize; }
+        .day.selected { background: var(--primary-color); color: var(--text-primary-color, #fff);
+                        border-color: var(--primary-color); font-weight: 700; }
+        .day.today { outline: 2px solid var(--accent-color, var(--primary-color)); }
+        .class { border: 1px solid var(--divider-color); border-radius: 14px;
+                 padding: 10px; margin-bottom: 10px; }
+        .class.booked { border-color: var(--primary-color); }
+        .head { display: flex; justify-content: space-between; align-items: baseline; }
+        .activity { font-size: 1.25em; font-weight: 800; letter-spacing: .02em;
+                    color: var(--primary-text-color); text-transform: uppercase; }
+        .time { font-size: 1.25em; font-weight: 800; color: var(--primary-text-color); }
+        .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
+        .slot { aspect-ratio: 1; border-radius: 8px; overflow: hidden; position: relative;
+                background: var(--secondary-background-color); }
+        .slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .slot .initials { display: flex; align-items: center; justify-content: center;
+                          height: 100%; font-weight: 700; color: var(--secondary-text-color); }
+        .slot.free { cursor: pointer; border: 1px dashed var(--divider-color); }
+        .slot.free:hover { border-color: var(--primary-color); }
+        .slot.free::after { content: "+"; position: absolute; inset: 0; display: flex;
+                            align-items: center; justify-content: center;
+                            color: var(--secondary-text-color); font-size: 1.2em; }
+        .foot { display: flex; justify-content: space-between; align-items: center;
+                color: var(--secondary-text-color); }
+        .status.booked { color: var(--primary-color); font-weight: 700; }
+        button.action { background: var(--primary-color); color: var(--text-primary-color, #fff);
+                        border: none; border-radius: 10px; padding: 8px 14px; cursor: pointer;
+                        font-weight: 600; }
+        button.action.secondary { background: transparent; color: var(--primary-color);
+                                  border: 1px solid var(--primary-color); }
+        button.action:disabled { opacity: .5; cursor: wait; }
+        .empty { color: var(--secondary-text-color); padding: 12px 0; }
+      </style>
+      <ha-card>
+        <div class="title">${this._esc(this._config.title || t.title)}</div>
+        <div class="days">
+          ${days.map((d) => `<button class="day ${d.date === this._selectedDate ? "selected" : ""} ${d.date === todayIso ? "today" : ""}" data-date="${d.date}">${dayLabel(d.date)}</button>`).join("")}
+        </div>
+        ${body}
+      </ha-card>`;
+    this.shadowRoot.querySelectorAll(".day").forEach((el) => {
+      el.addEventListener("click", () => {
+        this._selectedDate = el.dataset.date;
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-action]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const gymClass = this._findClass(el.dataset.date, el.dataset.classId);
+        if (!gymClass) return;
+        const action = el.dataset.action;
+        if (action === "slot") this._onSlot(gymClass);
+        else if (action === "waitlist_join") this._call("waitlist_join", gymClass, false);
+        else if (action === "waitlist_leave") this._call("waitlist_leave", gymClass, false);
+        else if (action === "cancel") this._onSlot(gymClass);
+        else if (action === "book") this._onSlot(gymClass);
+      });
+    });
+  }
+
+  _findClass(date, classId) {
+    for (const day of this._days()) {
+      if (day.date !== date) continue;
+      const found = day.classes.find((c) => String(c.id) === String(classId));
+      if (found) return found;
+    }
+    return null;
+  }
+
+  _classHtml(c, t, showAttendees) {
+    const attendees = showAttendees ? (c.attendees || []) : [];
+    const slots = [];
+    for (let i = 0; i < c.capacity; i += 1) {
+      const person = attendees[i];
+      if (i < c.booked) {
+        if (person && person.photo) {
+          slots.push(`<div class="slot" title="${this._esc(person.name)}"><img src="${this._esc(person.photo)}" alt="${this._esc(person.name)}" loading="lazy"></div>`);
+        } else {
+          const initials = person && person.name
+            ? person.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()
+            : "•";
+          slots.push(`<div class="slot" title="${this._esc(person ? person.name : "")}"><div class="initials">${this._esc(initials)}</div></div>`);
+        }
+      } else {
+        const clickable = c.state === "Inscribible" && !c.booked_by_me;
+        slots.push(`<div class="slot free" ${clickable ? `data-action="slot" data-date="${c.date}" data-class-id="${c.id}"` : ""}></div>`);
+      }
+    }
+    let status = "";
+    let button = "";
+    const busy = this._busy.has(`${c.date}:${c.id}`);
+    if (c.state === "Finalizada") {
+      status = t.finished;
+    } else if (c.booked_by_me) {
+      status = `<span class="status booked">${t.booked}</span>`;
+      button = `<button class="action secondary" data-action="cancel" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.cancel}</button>`;
+    } else if (c.waiting) {
+      status = t.waiting;
+      button = `<button class="action secondary" data-action="waitlist_leave" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.leaveWaitlist}</button>`;
+    } else if (c.full || c.state === "Avisable") {
+      status = t.full;
+      button = `<button class="action" data-action="waitlist_join" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.notifyMe}</button>`;
+    } else if (c.state === "Inscribible") {
+      status = `${c.free} ${t.free}`;
+      button = `<button class="action" data-action="book" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.book}</button>`;
+    } else {
+      status = this._esc(c.state || "");
+    }
+    const names = showAttendees && attendees.length
+      ? `<div class="foot"><span>${t.attendees}: ${attendees.map((a) => this._esc(a.name)).join(", ")}</span></div>`
+      : "";
+    return `
+      <div class="class ${c.booked_by_me ? "booked" : ""}">
+        <div class="head"><span class="activity">${this._esc(c.activity)}</span><span class="time">${this._esc(c.time)}</span></div>
+        <div class="grid">${slots.join("")}</div>
+        ${names}
+        <div class="foot"><span>${status}</span>${button}</div>
+      </div>`;
+  }
+}
+
+class WodBusterCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+  }
+
+  setConfig(config) {
+    this._config = config || {};
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _changed(patch) {
+    this._config = { ...this._config, ...patch };
+    this.dispatchEvent(new CustomEvent("config-changed", {
+      detail: { config: this._config }, bubbles: true, composed: true,
+    }));
+  }
+
+  _render() {
+    const t = WB_I18N[wbLang(this._hass)];
+    this.shadowRoot.innerHTML = `
+      <style>
+        .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+        label { color: var(--primary-text-color); font-weight: 600; }
+        input[type="text"] { padding: 8px; border-radius: 8px;
+          border: 1px solid var(--divider-color);
+          background: var(--card-background-color); color: var(--primary-text-color); }
+        .check { flex-direction: row; align-items: center; gap: 8px; }
+      </style>
+      <div class="row">
+        <label for="title">${t.editorTitle}</label>
+        <input id="title" type="text" value="${(this._config.title || "").replace(/"/g, "&quot;")}">
+      </div>
+      <div class="row check">
+        <input id="attendees" type="checkbox" ${this._config.show_attendees !== false ? "checked" : ""}>
+        <label for="attendees">${t.editorShowAttendees}</label>
+      </div>`;
+    this.shadowRoot.querySelector("#title").addEventListener("change", (ev) => {
+      this._changed({ title: ev.target.value || undefined });
+    });
+    this.shadowRoot.querySelector("#attendees").addEventListener("change", (ev) => {
+      this._changed({ show_attendees: ev.target.checked });
+    });
+  }
+}
+
+if (!customElements.get("wodbuster-card")) {
+  customElements.define("wodbuster-card", WodBusterCard);
+}
+if (!customElements.get("wodbuster-card-editor")) {
+  customElements.define("wodbuster-card-editor", WodBusterCardEditor);
+}
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: "wodbuster-card",
+  name: "WodBuster",
+  description: "Week agenda with attendees, booking and waiting list / Agenda semanal con apuntados, reserva y lista de espera",
+  preview: false,
+});

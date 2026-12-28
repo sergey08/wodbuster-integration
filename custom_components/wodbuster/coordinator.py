@@ -1,0 +1,138 @@
+"""Coordinator: polls the current week and runs automatic booking."""
+
+import logging
+from datetime import timedelta
+
+from homeassistant.components import persistent_notification
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import WodBusterApi
+from .auto_book import AutoRule, agenda_dates, cancelled_key, decide, not_booked_targets, poll_minutes
+from .const import DOMAIN
+from .errors import WodBusterError
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class WodBusterCoordinator(DataUpdateCoordinator):
+    """Fetch the week agenda, credits, auto-book and warn when not booked."""
+
+    def __init__(self, hass: HomeAssistant, entry, api: WodBusterApi):
+        self.entry = entry
+        self.api = api
+        self._store = Store(hass, 1, f"{DOMAIN}.manual_cancellations.{entry.entry_id}",
+                            private=True, atomic_writes=True)
+        self.manual_cancellations = set()
+        self._auto_running = False
+        self._warned = set()
+        super().__init__(
+            hass, _LOGGER, name=DOMAIN,
+            update_interval=timedelta(minutes=30),
+        )
+
+    @property
+    def rule(self):
+        return AutoRule.from_options(self.entry.options)
+
+    async def async_load_store(self):
+        data = await self._store.async_load() or {}
+        today = dt_util.now().date().isoformat()
+        self.manual_cancellations = {
+            key for key in data.get("cancelled", [])
+            if isinstance(key, str) and key.split(":", 1)[0] >= today
+        }
+
+    async def _async_save_store(self):
+        await self._store.async_save(
+            {"cancelled": sorted(self.manual_cancellations)})
+
+    async def async_record_manual_cancel(self, day, class_id):
+        self.manual_cancellations.add(cancelled_key(day, class_id))
+        await self._async_save_store()
+
+    async def async_clear_manual_cancel(self, day, class_id):
+        if cancelled_key(day, class_id) in self.manual_cancellations:
+            self.manual_cancellations.discard(cancelled_key(day, class_id))
+            await self._async_save_store()
+
+    async def _async_update_data(self):
+        now = dt_util.now()
+        self.update_interval = timedelta(
+            minutes=poll_minutes(now, self.entry.options.get("poll_minutes", 30)))
+        agendas = {}
+        try:
+            for day in agenda_dates(now):
+                agendas[day] = await self.api.async_load_day(day)
+            services = await self.api.async_services()
+        except WodBusterError as err:
+            raise UpdateFailed(str(err)) from err
+        data = {"agendas": agendas, "services": services, "fetched_at": now}
+        if not self._auto_running:
+            await self._async_auto_book(data, now)
+        self._warn_not_booked(data, now)
+        return data
+
+    async def _async_auto_book(self, data, now):
+        actions = decide(data["agendas"], self.rule,
+                         self.manual_cancellations, now)
+        if not actions:
+            return
+        self._auto_running = True
+        try:
+            for auto in actions:
+                gym_class = auto.gym_class
+                try:
+                    reply = await self.api.async_send(auto.action, gym_class)
+                except WodBusterError as err:
+                    _LOGGER.warning(
+                        "WodBuster auto %s failed for %s %s %s: %s",
+                        auto.action, gym_class.day, gym_class.start,
+                        gym_class.activity, err)
+                    continue
+                if reply.get("correct"):
+                    _LOGGER.info(
+                        "WodBuster auto %s done: %s %s %s",
+                        auto.action, gym_class.day, gym_class.start,
+                        gym_class.activity)
+                    if auto.action == "waitlist_join":
+                        persistent_notification.async_create(
+                            self.hass,
+                            f"{gym_class.activity} · {gym_class.day.isoformat()} "
+                            f"{gym_class.start.strftime('%H:%M')} — waiting list / "
+                            "lista de espera",
+                            title="WodBuster",
+                            notification_id=f"{DOMAIN}_waitlist_{gym_class.day}_{gym_class.id}",
+                        )
+            # Refresh once so entities show the new state.
+            agendas = {}
+            for day in agenda_dates(dt_util.now()):
+                agendas[day] = await self.api.async_load_day(day)
+            data["agendas"] = agendas
+            data["services"] = await self.api.async_services()
+        except WodBusterError as err:
+            _LOGGER.warning("WodBuster auto-booking refresh failed: %s", err)
+        finally:
+            self._auto_running = False
+
+    def _warn_not_booked(self, data, now):
+        if self.entry.options.get("notify_not_booked", True) is False:
+            return
+        if not self.rule.enabled:
+            return
+        for gym_class in not_booked_targets(
+                data["agendas"], self.rule, self.manual_cancellations, now):
+            key = cancelled_key(gym_class.day, gym_class.id)
+            if key in self._warned:
+                continue
+            self._warned.add(key)
+            persistent_notification.async_create(
+                self.hass,
+                f"{gym_class.activity} · {gym_class.day.isoformat()} "
+                f"{gym_class.start.strftime('%H:%M')} — you are not booked / "
+                "no estás apuntado",
+                title="WodBuster",
+                notification_id=f"{DOMAIN}_not_booked_{gym_class.day}_{gym_class.id}",
+            )

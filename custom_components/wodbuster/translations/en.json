@@ -1,0 +1,105 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sign in to WodBuster",
+        "description": "Use the email and password you use in the WodBuster app. Leave the gym empty and we will detect it from your account. Google or Microsoft sign-in is not supported.",
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "box": "Gym (optional, for example mybox.wodbuster.com)"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "WodBuster rejected the email or password. Check them before trying again: failed logins are limited.",
+      "invalid_box": "That gym address is not valid. It looks like mybox.wodbuster.com.",
+      "box_not_found": "We could not detect your gym. Type its address, for example mybox.wodbuster.com.",
+      "cannot_connect": "Could not reach WodBuster. Try again in a few minutes."
+    },
+    "abort": {
+      "already_configured": "This WodBuster account is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WodBuster options",
+        "description": "Automatic booking signs you up at the chosen time on the chosen days, as soon as the week opens. A class you cancel by hand is never re-booked that day.",
+        "data": {
+          "auto_enabled": "Book automatically",
+          "auto_time": "Automatic booking time",
+          "auto_weekdays": "Automatic booking days",
+          "auto_waitlist": "Join the waiting list automatically if full",
+          "show_attendees": "Show who is signed up (names and photos)",
+          "notify_not_booked": "Warn me if I am not signed up",
+          "poll_minutes": "Check the agenda every (minutes)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekdays": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "agenda": {
+        "name": "Agenda"
+      },
+      "next_booking": {
+        "name": "Next booking"
+      },
+      "credits": {
+        "name": "Credits"
+      },
+      "bookings": {
+        "name": "Bookings"
+      }
+    },
+    "binary_sensor": {
+      "booked_today": {
+        "name": "Booked today"
+      },
+      "booked_tomorrow": {
+        "name": "Booked tomorrow"
+      }
+    },
+    "calendar": {
+      "bookings_calendar": {
+        "name": "Bookings"
+      }
+    }
+  },
+  "services": {
+    "book": {
+      "name": "Book a class",
+      "description": "Sign up for a WodBuster class."
+    },
+    "cancel": {
+      "name": "Cancel a booking",
+      "description": "Cancel a WodBuster booking."
+    },
+    "waitlist_join": {
+      "name": "Join the waiting list",
+      "description": "Join the waiting list of a full class."
+    },
+    "waitlist_leave": {
+      "name": "Leave the waiting list",
+      "description": "Leave the waiting list of a class."
+    },
+    "refresh": {
+      "name": "Refresh",
+      "description": "Refresh the agenda now."
+    }
+  }
+}
