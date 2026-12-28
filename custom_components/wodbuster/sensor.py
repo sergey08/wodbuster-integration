@@ -60,6 +60,8 @@ class AgendaSensor(WodBusterEntity, SensorEntity):
         show = self.coordinator.entry.options.get("show_attendees", True) is not False
         return {
             "wodbuster_day": True,
+            "gym_name": (self.coordinator.data or {}).get("gym_name"),
+            "box": self.coordinator.api.box,
             "date": self._day.isoformat(),
             "weekday": self._weekday,
             "published": agenda.published if agenda else False,
@@ -147,8 +149,21 @@ class CreditsSensor(WodBusterEntity, SensorEntity):
         info = self.services_info
         if not info:
             return {}
+        # The card header finds its plan line by this marker. Only
+        # fields WodBuster actually returned are non-null: the known
+        # Master_MisServicios body has credits and their expiry, the
+        # booking window, courtesy days and direct-debit flag, but
+        # no plan name and no next-payment date.
         return {
+            "wodbuster_plan": True,
+            "gym_name": (self.coordinator.data or {}).get("gym_name"),
+            "box": self.coordinator.api.box,
+            "plan_name": info.plan_name,
+            "credits": info.credits,
             "expires": info.credits_expires.isoformat() if info.credits_expires else None,
+            "next_payment": info.next_payment.isoformat() if info.next_payment else None,
+            "courtesy_days": info.courtesy_days,
+            "direct_debit": info.direct_debit,
             "window_start": info.start.isoformat() if info.start else None,
             "window_end": info.end.isoformat() if info.end else None,
         }

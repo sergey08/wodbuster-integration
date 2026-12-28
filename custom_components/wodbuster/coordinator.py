@@ -34,6 +34,7 @@ class WodBusterCoordinator(DataUpdateCoordinator):
         self.manual_cancellations = set()
         self._auto_running = False
         self._warned = set()
+        self.gym_name = None
         super().__init__(
             hass, _LOGGER, name=DOMAIN,
             update_interval=timedelta(minutes=30),
@@ -78,9 +79,13 @@ class WodBusterCoordinator(DataUpdateCoordinator):
             for day in agenda_dates(now):
                 agendas[day] = await self.api.async_load_day(day)
             services = await self.api.async_services()
+            if self.gym_name is None:
+                # Card header label; a failed probe just retries next poll.
+                self.gym_name = await self.api.async_gym_name()
         except WodBusterError as err:
             raise UpdateFailed(str(err)) from err
-        data = {"agendas": agendas, "services": services, "fetched_at": now}
+        data = {"agendas": agendas, "services": services,
+                "gym_name": self.gym_name, "fetched_at": now}
         if not self._auto_running:
             await self._async_auto_book(data, now)
         self._warn_not_booked(data, now)

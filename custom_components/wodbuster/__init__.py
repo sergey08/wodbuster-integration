@@ -10,7 +10,7 @@ import voluptuous as vol
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.lovelace.const import DOMAIN as LOVELACE_DOMAIN
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -20,6 +20,7 @@ from .api import WodBusterApi
 from .const import CARD_URL, CONF_BOX, CONF_EMAIL, CONF_PASSWORD, DOMAIN, PLATFORMS
 from .coordinator import WodBusterCoordinator
 from .errors import WodBusterError
+from .move import MoveBlocked, MovePartial, book_replacing_same_day
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -118,6 +119,32 @@ def _register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(
                 "confirmation_required: the class is full, cancelling may "
                 "lose the spot; call again with confirm: true")
+        if action == "book":
+            # Booking another hour the same day moves the booking:
+            # new class first, old one cancelled only after it lands,
+            # so a failure never leaves the member without a booking.
+            # confirm here confirms cancelling the previous booking
+            # (the card asks with both hours named).
+            try:
+                result = await book_replacing_same_day(
+                    coordinator.api,
+                    (coordinator.data or {}).get("agendas", {}),
+                    gym_class, confirm_cancel=confirm, now=now)
+            except MoveBlocked as err:
+                await coordinator.async_request_refresh()
+                raise HomeAssistantError(str(err)) from err
+            except MovePartial as err:
+                await coordinator.async_request_refresh()
+                raise HomeAssistantError(str(err)) from err
+            except WodBusterError as err:
+                await coordinator.async_request_refresh()
+                raise HomeAssistantError(str(err)) from err
+            await coordinator.async_clear_manual_cancel(day, gym_class.id)
+            for moved in result["moved_from"]:
+                await coordinator.async_record_manual_cancel(
+                    day, moved["class_id"])
+            await coordinator.async_request_refresh()
+            return result
         try:
             reply = await coordinator.api.async_send(
                 action, gym_class, confirm=confirm and action == "cancel")
@@ -131,9 +158,8 @@ def _register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError("WodBuster rejected the request")
         if action == "cancel":
             await coordinator.async_record_manual_cancel(day, gym_class.id)
-        elif action == "book":
-            await coordinator.async_clear_manual_cancel(day, gym_class.id)
         await coordinator.async_request_refresh()
+        return None
 
     async def _book(call):
         await _action(call, "book")
@@ -151,7 +177,9 @@ def _register_services(hass: HomeAssistant) -> None:
         coordinator = _coordinator(hass, call.data.get("entry_id"))
         await coordinator.async_request_refresh()
 
-    hass.services.async_register(DOMAIN, "book", _book, schema=SERVICE_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, "book", _book, schema=SERVICE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "cancel", _cancel, schema=SERVICE_SCHEMA)
     hass.services.async_register(DOMAIN, "waitlist_join", _join, schema=SERVICE_SCHEMA)
     hass.services.async_register(DOMAIN, "waitlist_leave", _leave, schema=SERVICE_SCHEMA)

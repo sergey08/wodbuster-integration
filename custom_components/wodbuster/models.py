@@ -120,3 +120,10 @@ class ServicesInfo:
     credits: int | None = None
     credits_expires: date | None = None
     bookings: tuple = field(default_factory=tuple)
+    # Plan fields Master_MisServicios may carry. The known body has no
+    # plan name or next-payment date; those stay None unless the gym's
+    # reply actually includes them (never invented).
+    plan_name: str | None = None
+    next_payment: date | None = None
+    courtesy_days: int | None = None
+    direct_debit: bool | None = None

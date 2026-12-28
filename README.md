@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.1.0-beta.7** — public beta. Sign-in, agenda, card and manual
+**Version 0.1.0-beta.8** — public beta. Sign-in, agenda, card and manual
 booking and cancellation validated against a real account.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
@@ -9,9 +9,17 @@ which can change without notice. Not affiliated with WodBuster.
 
 ## What it does
 
-- The full agenda of the current week, Monday to Sunday, class by class:
-  time, activity, capacity, free spots and who is signed up, with photos.
+- The full agenda of the current week, Monday to Sunday. The card has
+  day tabs and hour tabs and shows one hour at a time (opening on the
+  hour you are booked into, the next class today, or your
+  automatic-booking hour), with capacity, free spots and who is
+  signed up, with photos. The header shows your gym's name and, when
+  WodBuster returns them, your credits left and plan expiry.
 - Book or cancel any class from the bundled card by tapping a free slot.
+  Booking another hour the same day moves your booking: the new class
+  is booked first and the previous one cancelled only after, so a
+  failure never leaves you without a booking. A full class offers the
+  waiting list while keeping your existing booking.
   Full classes get a "Notify me" button for the waiting list. Past days
   and classes that already started are dimmed and read-only: free slots
   show no "+" and cannot be tapped, and the booking services reject
@@ -53,7 +61,7 @@ picker), or with this YAML, ready to paste:
 
 ```yaml
 type: custom:wodbuster-card
-title: WodBuster
+# title: My gym  # optional; defaults to your gym's name
 show_attendees: true
 show_auto_toggle: true
 ```
@@ -107,7 +115,7 @@ see `NOTICE`.
 
 # WodBuster para Home Assistant
 
-**Versión 0.1.0-beta.7** — beta pública. Acceso, agenda, tarjeta y
+**Versión 0.1.0-beta.8** — beta pública. Acceso, agenda, tarjeta y
 reserva y cancelación manuales validados contra una cuenta real.
 
 Integración y tarjeta no oficiales de Home Assistant para gimnasios
@@ -117,11 +125,18 @@ WodBuster.
 
 ## Qué hace
 
-- La agenda completa de la semana en curso, de lunes a domingo, clase a
-  clase: hora, actividad, aforo, plazas libres y la gente apuntada, con
-  foto.
+- La agenda completa de la semana en curso, de lunes a domingo. La
+  tarjeta tiene pestañas de día y de hora y enseña una hora cada vez
+  (abre en la hora en la que estás apuntado, la próxima clase de hoy o
+  tu hora de reserva automática), con aforo, plazas libres y la gente
+  apuntada, con foto. La cabecera enseña el nombre de tu gimnasio y,
+  cuando WodBuster los devuelve, los créditos que te quedan y la
+  caducidad del plan.
 - Apuntarte o borrarte en cualquier clase desde la tarjeta incluida,
-  tocando un hueco libre. Si la clase está llena, botón «Avísame» para
+  tocando un hueco libre. Apuntarte a otra hora el mismo día mueve tu
+  reserva: primero se reserva la clase nueva y solo después se borra
+  la anterior, así un fallo nunca te deja sin reserva. Una clase llena
+  ofrece la lista de espera manteniendo tu reserva actual. Si la clase está llena, botón «Avísame» para
   la lista de espera. Los días pasados y las clases ya empezadas se ven
   atenuados y de solo lectura: los huecos libres no llevan «+» ni se
   pueden tocar, y los servicios de reserva rechazan clases ya
@@ -167,7 +182,7 @@ o con este YAML, listo para pegar:
 
 ```yaml
 type: custom:wodbuster-card
-title: WodBuster
+# title: My gym  # optional; defaults to your gym's name
 show_attendees: true
 show_auto_toggle: true
 ```

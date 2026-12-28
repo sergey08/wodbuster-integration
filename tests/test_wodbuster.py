@@ -39,6 +39,7 @@ errors = load("errors")
 models = load("models")
 api = load("api")
 auto = load("auto_book")
+move = load("move")
 
 MONDAY = date(2026, 12, 28)  # a Monday
 
@@ -512,6 +513,153 @@ console.log(wbDefaultDate(days, {json.dumps(today)}));
         self.assertIn(
             "this._selectedDate = this._userSelectedDate || wbDefaultDate(days, todayIso);",
             card)
+
+
+class PlanFieldsTest(unittest.TestCase):
+    def _body(self, **extra):
+        epoch = date(1970, 1, 1)
+        ticks = lambda d: (d - epoch).days * 86400  # noqa: E731
+        body = {"Desde": ticks(MONDAY), "Hasta": ticks(MONDAY + timedelta(days=30)),
+                "Bonos": 0, "BonosFechaFin": ticks(date(2027, 1, 31)),
+                "DiasCortesia": 3, "Domiciliado": True,
+                "Reservas": [], "Espera": []}
+        body.update(extra)
+        return body
+
+    def test_known_body_has_no_plan_name_or_payment(self):
+        info = api.parse_services(self._body())
+        self.assertIsNone(info.plan_name)
+        self.assertIsNone(info.next_payment)
+        self.assertEqual(info.courtesy_days, 3)
+        self.assertTrue(info.direct_debit)
+        self.assertEqual(info.credits, 0)
+
+    def test_plan_fields_read_when_present(self):
+        epoch = date(1970, 1, 1)
+        ticks = (date(2027, 2, 1) - epoch).days * 86400
+        info = api.parse_services(self._body(
+            NombreTarifa="Ilimitado", FechaProximoPago=ticks))
+        self.assertEqual(info.plan_name, "Ilimitado")
+        self.assertEqual(info.next_payment, date(2027, 2, 1))
+
+
+class FakeApi:
+    def __init__(self, replies):
+        self.replies = replies
+        self.calls = []
+
+    async def async_send(self, action, gym_class, *, confirm=False):
+        self.calls.append((action, gym_class.id, confirm))
+        reply = self.replies[(action, gym_class.id)]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def _cls(class_id, at, state="Inscribible", capacity=18, attendees=2):
+    hour, minute = (int(x) for x in at.split(":"))
+    return models.GymClass(
+        id=str(class_id), day=MONDAY, start=time(hour, minute),
+        activity="TORSO", capacity=capacity,
+        attendees=tuple(models.Attendee(str(i), f"P{i}")
+                        for i in range(attendees)),
+        state=state)
+
+
+class MoveBookingTest(unittest.TestCase):
+    def _run(self, api_fake, target, others):
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=tuple([target, *others]))}
+        return asyncio.run(move.book_replacing_same_day(
+            api_fake, agendas, target, confirm_cancel=True))
+
+    def test_books_new_before_cancelling_old(self):
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": True}})
+        result = self._run(fake, target, [old])
+        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
+        self.assertEqual(result["moved_from"][0]["time"], "14:15")
+        self.assertEqual(result["booked"]["time"], "17:30")
+
+    def test_full_target_keeps_existing_booking(self):
+        target = _cls(9, "17:30", state="Avisable", attendees=18)
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({})
+        with self.assertRaises(move.MoveBlocked):
+            self._run(fake, target, [old])
+        self.assertEqual(fake.calls, [])
+
+    def test_rejected_new_booking_keeps_old(self):
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": False}})
+        with self.assertRaises(move.MoveBlocked):
+            self._run(fake, target, [old])
+        self.assertEqual([c[0] for c in fake.calls], ["book"])
+
+    def test_failed_cancel_keeps_both_and_reports(self):
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": False,
+                                          "needs_confirm": True}})
+        with self.assertRaises(move.MovePartial) as ctx:
+            self._run(fake, target, [old])
+        self.assertEqual(ctx.exception.result["cancel_failed"][0]["time"],
+                         "14:15")
+
+
+class CardHourTabsTest(unittest.TestCase):
+    def _default_time(self, classes, is_today, now, auto_time):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        start = card.index("function wbDefaultTime")
+        end = card.index("\n}\n", start) + 3
+        script = card[start:end] + f"""
+console.log(wbDefaultTime({json.dumps(classes)}, {json.dumps(is_today)},
+  {json.dumps(now)}, {json.dumps(auto_time)}));
+"""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        out = subprocess.run([node, "-e", script], capture_output=True,
+                             text=True, check=True)
+        return out.stdout.strip()
+
+    CLASSES = [
+        {"time": "07:00", "state": "Inscribible", "booked_by_me": False},
+        {"time": "14:15", "state": "Inscribible", "booked_by_me": False},
+        {"time": "17:30", "state": "Borrable", "booked_by_me": True},
+    ]
+
+    def test_booked_hour_wins(self):
+        self.assertEqual(
+            self._default_time(self.CLASSES, True, "09:00", "14:15"),
+            "17:30")
+
+    def test_today_next_class_when_not_booked(self):
+        classes = [dict(c, booked_by_me=False) for c in self.CLASSES]
+        self.assertEqual(
+            self._default_time(classes, True, "09:00", "14:15"), "14:15")
+        self.assertEqual(
+            self._default_time(classes, True, "15:00", "14:15"), "17:30")
+
+    def test_future_day_uses_auto_hour(self):
+        classes = [dict(c, booked_by_me=False) for c in self.CLASSES]
+        self.assertEqual(
+            self._default_time(classes, False, "09:00", "14:15"), "14:15")
+
+    def test_card_shows_one_hour_plan_and_gym_header(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn('class="days hours"', card)
+        self.assertIn("c.time === selectedTime", card)
+        self.assertIn("this._userSelectedTime[this._selectedDate]", card)
+        self.assertIn("wodbuster_plan", card)
+        self.assertIn("gymName", card)
+        self.assertIn('this._config.title !== "WodBuster"', card)
+        self.assertIn("moveConfirm", card)
+        self.assertIn("waitlistKeep", card)
 
 
 class RepoFilesTest(unittest.TestCase):

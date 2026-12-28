@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.1.0-beta.8 (2026-12-28)
+
+The card no longer stacks every hour of the day: day tabs plus hour
+tabs, showing one hour at a time. It opens on the hour you are booked
+into that day, else the next class today, else your
+automatic-booking hour; an hour picked by hand stays picked across
+refreshes. Booking another hour the same day moves your booking —
+the new class is booked first and the previous one cancelled only
+after, so a failure never leaves you without a booking; a full class
+offers the waiting list while keeping your existing booking, and the
+card says what was moved. The header shows your gym's name (from the
+box page) instead of a generic WodBuster title, unless you set your
+own title, plus a plan line with the credits left and plan expiry
+when WodBuster returns them. Master_MisServicios carries no plan name
+or next-payment date in its known body, so those are only shown if a
+gym's reply actually includes them.
+
+La tarjeta ya no apila todas las horas del día: pestañas de día y de
+hora, enseñando una hora cada vez. Abre en la hora en la que estás
+apuntado ese día, si no en la próxima clase de hoy, si no en tu hora
+de reserva automática; una hora elegida a mano se queda elegida entre
+refrescos. Apuntarte a otra hora el mismo día mueve tu reserva:
+primero se reserva la clase nueva y solo después se borra la
+anterior, así un fallo nunca te deja sin reserva; una clase llena
+ofrece la lista de espera manteniendo tu reserva actual, y la tarjeta
+dice qué se ha cambiado. La cabecera enseña el nombre de tu gimnasio
+(de la página del centro) en vez de un título genérico WodBuster,
+salvo que pongas tu propio título, y una línea de plan con los
+créditos que te quedan y la caducidad cuando WodBuster los devuelve.
+Master_MisServicios no lleva nombre de plan ni fecha de próximo pago
+en su respuesta conocida, así que solo se enseñan si la respuesta de
+un gimnasio los incluye de verdad.
+
 ## 0.1.0-beta.7 (2026-12-28)
 
 Restarting Home Assistant no longer signs in again. The

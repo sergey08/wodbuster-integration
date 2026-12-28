@@ -29,6 +29,15 @@ const WB_I18N = {
     autoBooking: "Automatic booking",
     autoHint: "Off: book by hand from this card. On: books your chosen time and weekdays when the week opens.",
     error: "Something went wrong. Check Home Assistant notifications.",
+    planCredits: "{n} credits left",
+    planCreditsUntil: "{n} credits left · until {date}",
+    planUntil: "Plan until {date}",
+    planNextPayment: "Next payment {date}",
+    planDirectDebit: "Direct debit",
+    planCourtesy: "{n} courtesy days",
+    moveConfirm: "You are booked at {from}. Book {activity} {to} and cancel the {from} booking?",
+    moved: "Moved: cancelled {from}, booked {to}.",
+    waitlistKeep: "This class is full. Join the waiting list and keep your {from} booking?",
   },
   es: {
     title: "WodBuster",
@@ -56,6 +65,15 @@ const WB_I18N = {
     autoBooking: "Reserva automática",
     autoHint: "Apagada: te apuntas a mano desde esta tarjeta. Encendida: reserva tu hora y días al abrir la semana.",
     error: "Algo ha fallado. Revisa las notificaciones de Home Assistant.",
+    planCredits: "Te quedan {n} créditos",
+    planCreditsUntil: "Te quedan {n} créditos · hasta el {date}",
+    planUntil: "Plan hasta el {date}",
+    planNextPayment: "Próximo pago el {date}",
+    planDirectDebit: "Domiciliado",
+    planCourtesy: "{n} días de cortesía",
+    moveConfirm: "Estás apuntado a las {from}. ¿Apuntarte a {activity} {to} y borrar la reserva de las {from}?",
+    moved: "Cambiado: borrada la de las {from}, reservada la de las {to}.",
+    waitlistKeep: "Esta clase está llena. ¿Entrar en lista de espera y mantener tu reserva de las {from}?",
   },
 };
 
@@ -76,6 +94,24 @@ function wbDefaultDate(days, todayIso) {
   return days[days.length - 1].date;
 }
 
+// Hour tab the card opens on for a day: the hour you are booked
+// into that day, else (today) the next class still to come, else
+// your automatic-booking hour when it exists that day, else the
+// first class still to come, else the first hour. Only the opening
+// hour: an hour picked by hand is kept across refreshes.
+function wbDefaultTime(classes, isToday, nowTime, autoTime) {
+  if (!classes || !classes.length) return null;
+  const booked = classes.find((c) => c.booked_by_me);
+  if (booked) return booked.time;
+  if (isToday) {
+    const next = classes.find((c) => c.time > nowTime && c.state !== "Finalizada");
+    if (next) return next.time;
+  }
+  if (autoTime && classes.some((c) => c.time === autoTime)) return autoTime;
+  const upcoming = classes.find((c) => c.state !== "Finalizada");
+  return (upcoming || classes[0]).time;
+}
+
 function wbLang(hass) {
   const lang = (hass && hass.language) || "en";
   return WB_I18N[lang.slice(0, 2)] ? lang.slice(0, 2) : "en";
@@ -88,6 +124,7 @@ class WodBusterCard extends HTMLElement {
     this._config = {};
     this._selectedDate = null;
     this._userSelectedDate = null; // set only by tapping a day
+    this._userSelectedTime = {}; // date -> time, set only by tapping an hour
     this._busy = new Set();
   }
 
@@ -130,6 +167,8 @@ class WodBusterCard extends HTMLElement {
         weekday: attrs.weekday,
         published: attrs.published !== false,
         classes: attrs.classes || [],
+        gymName: attrs.gym_name || null,
+        box: attrs.box || null,
       });
       if (attrs.next_date) {
         days.push({
@@ -138,6 +177,8 @@ class WodBusterCard extends HTMLElement {
           weekday: attrs.weekday,
           published: attrs.next_published !== false,
           classes: attrs.next_classes || [],
+          gymName: attrs.gym_name || null,
+          box: attrs.box || null,
           nextWeek: true,
         });
       }
@@ -156,6 +197,22 @@ class WodBusterCard extends HTMLElement {
       }
     }
     return null;
+  }
+
+  _plan() {
+    if (!this._hass) return null;
+    for (const state of Object.values(this._hass.states)) {
+      const attrs = state.attributes || {};
+      if (attrs.wodbuster_plan) return attrs;
+    }
+    return null;
+  }
+
+  _gymName(days) {
+    const plan = this._plan();
+    if (plan && plan.gym_name) return plan.gym_name;
+    const day = (days || []).find((d) => d.gymName);
+    return day ? day.gymName : null;
   }
 
   async _toggleAuto() {
@@ -181,11 +238,18 @@ class WodBusterCard extends HTMLElement {
     this._busy.add(key);
     this._render();
     try {
-      await this._hass.callService("wodbuster", service, {
+      const response = await this._hass.callService("wodbuster", service, {
         class_id: gymClass.id,
         date: gymClass.date,
         ...(confirm ? { confirm: true } : {}),
-      });
+      }, undefined, true, service === "book");
+      const result = response && response.response;
+      if (result && result.moved_from && result.moved_from.length) {
+        const t = this._t();
+        window.alert(t.moved
+          .replace("{from}", result.moved_from.map((m) => m.time).join(", "))
+          .replace("{to}", result.booked.time));
+      }
     } catch (err) {
       const message = String((err && err.message) || err);
       if (message.includes("confirmation_required")) {
@@ -194,6 +258,10 @@ class WodBusterCard extends HTMLElement {
           await this._call(service, gymClass, true);
           return;
         }
+      } else if (message && !message.includes("Failed to call service")) {
+        // Real state from the integration (for example booked in
+        // both after a failed move, or full class keeping yours).
+        window.alert(message);
       } else {
         window.alert(this._t().error);
       }
@@ -201,6 +269,14 @@ class WodBusterCard extends HTMLElement {
       this._busy.delete(key);
       this._render();
     }
+  }
+
+  _sameDayBooking(gymClass) {
+    const day = this._days().find((d) => d.date === gymClass.date);
+    if (!day) return null;
+    return day.classes.find(
+      (c) => c.booked_by_me && String(c.id) !== String(gymClass.id)
+        && !this._isPast(c)) || null;
   }
 
   _isPast(c) {
@@ -220,7 +296,14 @@ class WodBusterCard extends HTMLElement {
         this._call("cancel", gymClass, gymClass.full);
       }
     } else if (!gymClass.full && gymClass.state === "Inscribible") {
-      if (window.confirm(`${t.confirmBook} ${gymClass.activity} ${gymClass.time}?`)) {
+      const other = this._sameDayBooking(gymClass);
+      if (other) {
+        const question = t.moveConfirm
+          .replaceAll("{from}", other.time)
+          .replace("{activity}", gymClass.activity)
+          .replace("{to}", gymClass.time);
+        if (window.confirm(question)) this._call("book", gymClass, true);
+      } else if (window.confirm(`${t.confirmBook} ${gymClass.activity} ${gymClass.time}?`)) {
         this._call("book", gymClass, false);
       }
     }
@@ -263,7 +346,40 @@ class WodBusterCard extends HTMLElement {
       return d.toLocaleDateString(lang === "es" ? "es-ES" : "en-GB",
         { weekday: "short", day: "numeric" });
     };
+    // Header: gym label instead of a generic WodBuster title,
+    // unless the user set their own title (the old default
+    // "WodBuster" in stored YAML counts as no title). Below it,
+    // the plan line with only what WodBuster actually returns.
+    const gymName = this._gymName(days);
+    const customTitle = this._config.title && this._config.title !== "WodBuster"
+      ? this._config.title : null;
+    const title = customTitle || gymName || t.title;
+    const plan = this._plan();
+    const fmtDate = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(
+      lang === "es" ? "es-ES" : "en-GB",
+      { day: "numeric", month: "short", year: "numeric" });
+    let planLine = "";
+    if (plan) {
+      const bits = [];
+      if (plan.plan_name) bits.push(this._esc(plan.plan_name));
+      if (plan.credits != null && plan.credits > 0) {
+        bits.push(plan.expires
+          ? t.planCreditsUntil.replace("{n}", plan.credits).replace("{date}", fmtDate(plan.expires))
+          : t.planCredits.replace("{n}", plan.credits));
+      } else if (plan.expires) {
+        bits.push(t.planUntil.replace("{date}", fmtDate(plan.expires)));
+      }
+      if (plan.next_payment) {
+        bits.push(t.planNextPayment.replace("{date}", fmtDate(plan.next_payment)));
+      }
+      if (plan.direct_debit) bits.push(t.planDirectDebit);
+      if (plan.courtesy_days) {
+        bits.push(t.planCourtesy.replace("{n}", plan.courtesy_days));
+      }
+      if (bits.length) planLine = `<div class="plan">${bits.join(" · ")}</div>`;
+    }
     let body = "";
+    let hourTabs = "";
     if (!days.length) {
       body = `<div class="empty">${t.noAgenda}</div>`;
     } else if (!selected || !selected.published) {
@@ -271,13 +387,35 @@ class WodBusterCard extends HTMLElement {
     } else if (!selected.classes.length) {
       body = `<div class="empty">${t.noClasses}</div>`;
     } else {
-      body = selected.classes.map((c) => this._classHtml(c, t, showAttendees)).join("");
+      // Hour tabs: one hour at a time instead of the whole day
+      // stacked. Opening hour per wbDefaultTime; a hand-picked
+      // hour for that date survives refreshes.
+      const times = [...new Set(selected.classes.map((c) => c.time))];
+      const nowTime = `${String(today.getHours()).padStart(2, "0")}:${String(today.getMinutes()).padStart(2, "0")}`;
+      const autoTime = auto && auto.time ? String(auto.time).slice(0, 5) : null;
+      let selectedTime = this._userSelectedTime[selected.date];
+      if (!times.includes(selectedTime)) {
+        selectedTime = wbDefaultTime(
+          selected.classes, selected.date === todayIso, nowTime, autoTime);
+      }
+      this._selectedTime = selectedTime;
+      hourTabs = `<div class="days hours">${times.map((time) => {
+        const atHour = selected.classes.filter((c) => c.time === time);
+        const booked = atHour.some((c) => c.booked_by_me);
+        const past = atHour.every((c) => this._isPast(c));
+        return `<button class="day hour ${time === selectedTime ? "selected" : ""} ${past ? "past" : ""}" data-time="${time}">${time}${booked ? " ●" : ""}</button>`;
+      }).join("")}</div>`;
+      body = selected.classes
+        .filter((c) => c.time === selectedTime)
+        .map((c) => this._classHtml(c, t, showAttendees)).join("");
     }
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; }
         ha-card { padding: 12px; }
-        .title { font-size: 1.1em; font-weight: 600; color: var(--primary-text-color); margin-bottom: 8px; }
+        .title { font-size: 1.1em; font-weight: 600; color: var(--primary-text-color); margin-bottom: 2px; }
+        .plan { color: var(--secondary-text-color); font-size: .9em; margin-bottom: 8px; }
+        .hours { padding-bottom: 10px; }
         .days { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
         .day { border: 1px solid var(--divider-color); background: var(--card-background-color);
                color: var(--primary-text-color); border-radius: 10px; padding: 6px 10px;
@@ -332,17 +470,27 @@ class WodBusterCard extends HTMLElement {
         .toggle:disabled { opacity: .5; cursor: wait; }
       </style>
       <ha-card>
-        <div class="title">${this._esc(this._config.title || t.title)}</div>
+        <div class="title">${this._esc(title)}</div>
+        ${planLine}
         ${autoRow}
         <div class="days">
           ${days.map((d) => `<button class="day ${d.date === this._selectedDate ? "selected" : ""} ${d.date === todayIso ? "today" : ""} ${d.date < todayIso ? "past" : ""}" data-date="${d.date}">${dayLabel(d.date)}</button>`).join("")}
         </div>
+        ${hourTabs}
         ${body}
       </ha-card>`;
     this.shadowRoot.querySelectorAll(".day").forEach((el) => {
       el.addEventListener("click", () => {
         this._userSelectedDate = el.dataset.date;
         this._selectedDate = el.dataset.date;
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll(".hour").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (this._selectedDate) {
+          this._userSelectedTime[this._selectedDate] = el.dataset.time;
+        }
         this._render();
       });
     });
@@ -353,7 +501,13 @@ class WodBusterCard extends HTMLElement {
         const gymClass = this._findClass(el.dataset.date, el.dataset.classId);
         if (!gymClass) return;
         if (action === "slot") this._onSlot(gymClass);
-        else if (action === "waitlist_join") this._call("waitlist_join", gymClass, false);
+        else if (action === "waitlist_join") {
+          const other = this._sameDayBooking(gymClass);
+          if (!other || window.confirm(
+            this._t().waitlistKeep.replace("{from}", other.time))) {
+            this._call("waitlist_join", gymClass, false);
+          }
+        }
         else if (action === "waitlist_leave") this._call("waitlist_leave", gymClass, false);
         else if (action === "cancel") this._onSlot(gymClass);
         else if (action === "book") this._onSlot(gymClass);

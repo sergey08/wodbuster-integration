@@ -1,6 +1,10 @@
 book:
   name: Book a class
-  description: Sign up for a WodBuster class.
+  description: >-
+    Sign up for a WodBuster class. If you are already booked into
+    another class that day, the new booking is made first and the
+    previous one cancelled after, so you are never left without a
+    booking; the response says what was moved.
   fields:
     class_id:
       name: Class ID
@@ -14,6 +18,14 @@ book:
       required: true
       selector:
         date:
+    confirm:
+      name: Confirm
+      description: >-
+        Confirm cancelling your previous same-day booking when this
+        booking moves you to another hour.
+      default: false
+      selector:
+        boolean:
     entry_id:
       name: Config entry
       description: Only needed with more than one WodBuster account.

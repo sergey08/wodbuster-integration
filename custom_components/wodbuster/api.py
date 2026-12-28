@@ -358,10 +358,32 @@ def parse_services(body):
                     continue
                 bookings.append(Booking(str(item["Id"]), day, at, waiting))
     bookings.sort(key=lambda b: (b.day, b.start))
+    # Plan name / next payment: the documented Master_MisServicios body
+    # (Desde, Hasta, Bonos, BonosFechaFin, DiasCortesia, Domiciliado,
+    # Reservas, Espera) carries neither. Read them only if a gym's
+    # reply actually includes a recognisable field; never invent one.
+    plan_name = None
+    for key in ("NombreTarifa", "Tarifa", "NombrePlan", "Plan",
+                "NombreServicio", "Servicio"):
+        value = body.get(key)
+        if isinstance(value, str) and value.strip():
+            plan_name = value.strip()
+            break
+    next_payment = None
+    for key in ("FechaProximoPago", "ProximoPago", "FechaPago",
+                "FechaRenovacion", "Renovacion"):
+        next_payment = _day_of(body.get(key))
+        if next_payment is not None:
+            break
+    courtesy = body.get("DiasCortesia")
+    direct = body.get("Domiciliado")
     return ServicesInfo(
         start=_day_of(body.get("Desde")), end=_day_of(body.get("Hasta")),
         credits=credits, credits_expires=_day_of(body.get("BonosFechaFin")),
-        bookings=tuple(bookings),
+        bookings=tuple(bookings), plan_name=plan_name,
+        next_payment=next_payment,
+        courtesy_days=courtesy if type(courtesy) is int and courtesy >= 0 else None,
+        direct_debit=direct if isinstance(direct, bool) else None,
     )
 
 
@@ -584,6 +606,18 @@ class WodBusterApi:
                 "WodBuster box probe %s answered HTTP %s", host, response.status)
             return None
         return page_title(body)
+
+    async def async_gym_name(self):
+        """Gym label from the box public page title, or None.
+
+        The box root page title is the gym name as members see it
+        (for example "Adse Academy"); the card header shows it
+        instead of a generic WodBuster title.
+        """
+        if not self.box:
+            return None
+        title = await self._probe_box(self.box)
+        return title.strip() if title and title.strip() else None
 
     async def async_login(self):
         """Log in, detect the box when needed and verify the session."""
