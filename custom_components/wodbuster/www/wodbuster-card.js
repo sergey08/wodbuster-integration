@@ -40,6 +40,9 @@ const WB_I18N = {
     waitlistKeep: "This class is full. Join the waiting list and keep your {from} booking?",
     close: "Close",
     viewPhoto: "View photo of {name}",
+    prevPhoto: "Previous photo",
+    nextPhoto: "Next photo",
+    places: "{booked}/{capacity} spots",
   },
   es: {
     title: "WodBuster",
@@ -78,6 +81,9 @@ const WB_I18N = {
     waitlistKeep: "Esta clase está llena. ¿Entrar en lista de espera y mantener tu reserva de las {from}?",
     close: "Cerrar",
     viewPhoto: "Ver foto de {name}",
+    prevPhoto: "Foto anterior",
+    nextPhoto: "Foto siguiente",
+    places: "{booked}/{capacity} plazas",
   },
 };
 
@@ -130,11 +136,16 @@ class WodBusterCard extends HTMLElement {
     this._userSelectedDate = null; // set only by tapping a day
     this._userSelectedTime = {}; // date -> time, set only by tapping an hour
     this._busy = new Set();
-    this._lightbox = null; // {name, photo} of the tapped attendee
+    this._lightbox = null; // {people: [{name, photo}], index} of the class
     this._onKeydown = (ev) => {
-      if (ev.key === "Escape" && this._lightbox) {
+      if (!this._lightbox) return;
+      if (ev.key === "Escape") {
         this._lightbox = null;
         this._render();
+      } else if (ev.key === "ArrowLeft") {
+        this._lightboxNav(-1);
+      } else if (ev.key === "ArrowRight") {
+        this._lightboxNav(1);
       }
     };
   }
@@ -332,6 +343,19 @@ class WodBusterCard extends HTMLElement {
     }
   }
 
+  // Arrows cycle through the attendees of the same class and wrap
+  // around at both ends, so there is no dead end.
+  _lightboxNav(step, focusAction) {
+    const box = this._lightbox;
+    if (!box || box.people.length < 2) return;
+    box.index = (box.index + step + box.people.length) % box.people.length;
+    this._render();
+    if (focusAction) {
+      const btn = this.shadowRoot.querySelector(`[data-action="${focusAction}"]`);
+      if (btn) btn.focus();
+    }
+  }
+
   _esc(text) {
     return String(text == null ? "" : text)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -508,6 +532,15 @@ class WodBusterCard extends HTMLElement {
         .lightbox-close { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px;
                           border-radius: 50%; border: none; cursor: pointer; font-size: 1.3em;
                           background: rgba(255, 255, 255, .16); color: #fff; }
+        .lightbox-nav { position: absolute; top: 50%; transform: translateY(-50%);
+                        width: 48px; height: 48px; border-radius: 50%; border: none;
+                        cursor: pointer; font-size: 1.8em; line-height: 1;
+                        background: rgba(255, 255, 255, .16); color: #fff; }
+        .lightbox-prev { left: 14px; }
+        .lightbox-next { right: 14px; }
+        .lightbox-count { color: rgba(255, 255, 255, .8); margin-top: 6px; font-size: .95em; }
+        .head-right { display: flex; align-items: baseline; gap: 10px; }
+        .places { color: var(--secondary-text-color); font-weight: 600; white-space: nowrap; }
       </style>
       <ha-card>
         <div class="title">${this._esc(title)}</div>
@@ -519,16 +552,23 @@ class WodBusterCard extends HTMLElement {
         ${hourTabs}
         ${body}
       </ha-card>
-      ${this._lightbox ? `
-      <div class="lightbox" data-action="lightbox-close" role="dialog" aria-modal="true" aria-label="${this._esc(this._lightbox.name)}">
+      ${this._lightbox ? (() => {
+        const person = this._lightbox.people[this._lightbox.index];
+        const many = this._lightbox.people.length > 1;
+        return `
+      <div class="lightbox" data-action="lightbox-close" role="dialog" aria-modal="true" aria-label="${this._esc(person.name)}">
         <button type="button" class="lightbox-close" data-action="lightbox-close" aria-label="${t.close}">✕</button>
+        ${many ? `<button type="button" class="lightbox-nav lightbox-prev" data-action="lightbox-prev" aria-label="${t.prevPhoto}">‹</button>
+        <button type="button" class="lightbox-nav lightbox-next" data-action="lightbox-next" aria-label="${t.nextPhoto}">›</button>` : ""}
         <figure class="lightbox-figure">
-          ${this._lightbox.photo
-            ? `<img src="${this._esc(this._lightbox.photo)}" alt="${this._esc(this._lightbox.name)}">`
-            : `<div class="lightbox-initials">${this._esc(this._lightbox.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase())}</div>`}
-          <figcaption class="lightbox-name">${this._esc(this._lightbox.name)}</figcaption>
+          ${person.photo
+            ? `<img src="${this._esc(person.photo)}" alt="${this._esc(person.name)}">`
+            : `<div class="lightbox-initials">${this._esc(person.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase())}</div>`}
+          <figcaption class="lightbox-name">${this._esc(person.name)}</figcaption>
+          ${many ? `<div class="lightbox-count">${this._lightbox.index + 1}/${this._lightbox.people.length}</div>` : ""}
         </figure>
-      </div>` : ""}`;
+      </div>`;
+      })() : ""}`;
     this.shadowRoot.querySelectorAll(".day:not(.hour)").forEach((el) => {
       el.addEventListener("click", () => {
         this._userSelectedDate = el.dataset.date;
@@ -545,8 +585,13 @@ class WodBusterCard extends HTMLElement {
       });
     });
     this.shadowRoot.querySelectorAll("[data-action]").forEach((el) => {
-      el.addEventListener("click", () => {
+      el.addEventListener("click", (ev) => {
         const action = el.dataset.action;
+        if (action === "lightbox-prev" || action === "lightbox-next") {
+          ev.stopPropagation();
+          this._lightboxNav(action === "lightbox-prev" ? -1 : 1, action);
+          return;
+        }
         if (action === "auto-toggle") { this._toggleAuto(); return; }
         if (action === "lightbox-close") {
           this._lightbox = null;
@@ -555,9 +600,18 @@ class WodBusterCard extends HTMLElement {
         }
         if (action === "attendee") {
           const gymClass = this._findClass(el.dataset.date, el.dataset.classId);
-          const person = gymClass && (gymClass.attendees || [])[Number(el.dataset.attendeeIndex)];
-          if (person && (person.photo || person.name)) {
-            this._lightbox = { name: person.name || "", photo: person.photo || null };
+          const people = gymClass
+            ? (gymClass.attendees || []).filter((a) => a && (a.photo || a.name))
+                .map((a) => ({ name: a.name || "", photo: a.photo || null }))
+            : [];
+          const tappedIndex = Number(el.dataset.attendeeIndex);
+          const tapped = gymClass && (gymClass.attendees || [])[tappedIndex];
+          const index = tapped && (tapped.photo || tapped.name)
+            ? (gymClass.attendees || []).slice(0, tappedIndex)
+                .filter((a) => a && (a.photo || a.name)).length
+            : -1;
+          if (index >= 0) {
+            this._lightbox = { people, index };
             this._render();
             const close = this.shadowRoot.querySelector(".lightbox-close");
             if (close) close.focus();
@@ -644,7 +698,7 @@ class WodBusterCard extends HTMLElement {
       : "";
     return `
       <div class="class ${c.booked_by_me ? "booked" : ""} ${past ? "past" : ""}">
-        <div class="head"><span class="activity">${this._esc(c.activity)}</span><span class="time">${this._esc(c.time)}</span></div>
+        <div class="head"><span class="activity">${this._esc(c.activity)}</span><span class="head-right">${c.capacity ? `<span class="places">${t.places.replace("{booked}", c.booked).replace("{capacity}", c.capacity)}</span>` : ""}<span class="time">${this._esc(c.time)}</span></span></div>
         <div class="grid">${slots.join("")}</div>
         ${names}
         <div class="foot"><span>${status}</span>${button}</div>

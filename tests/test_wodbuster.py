@@ -776,7 +776,7 @@ console.log(wbDefaultTime({json.dumps(classes)}, {json.dumps(is_today)},
         self.assertIn('data-action="attendee"', card)
         self.assertIn("data-attendee-index", card)
         self.assertIn('action === "attendee"', card)
-        self.assertIn("this._lightbox = { name: person.name", card)
+        self.assertIn("this._lightbox = { people, index }", card)
         # Enlarged photo with the name under it, dialog semantics.
         self.assertIn('class="lightbox"', card)
         self.assertIn('role="dialog"', card)
@@ -788,6 +788,32 @@ console.log(wbDefaultTime({json.dumps(classes)}, {json.dumps(is_today)},
         # Close/view labels in both card languages.
         self.assertIn('close: "Close"', card)
         self.assertIn('close: "Cerrar"', card)
+
+    def test_lightbox_arrows_cycle_attendees(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn('data-action="lightbox-prev"', card)
+        self.assertIn('data-action="lightbox-next"', card)
+        self.assertIn('ev.key === "ArrowLeft"', card)
+        self.assertIn('ev.key === "ArrowRight"', card)
+        # Wraps at both ends; counter under the name.
+        self.assertIn("% box.people.length", card)
+        self.assertIn("lightbox-count", card)
+        # Arrow taps must not bubble into the backdrop close.
+        self.assertIn("ev.stopPropagation()", card)
+        self.assertIn('prevPhoto: "Previous photo"', card)
+        self.assertIn('prevPhoto: "Foto anterior"', card)
+        self.assertIn('nextPhoto: "Next photo"', card)
+        self.assertIn('nextPhoto: "Foto siguiente"', card)
+
+    def test_places_left_of_class_time(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn('class="places"', card)
+        self.assertIn('places: "{booked}/{capacity} spots"', card)
+        self.assertIn('places: "{booked}/{capacity} plazas"', card)
+        # Places sit left of the time in the class head, which also
+        # renders for past/finished classes.
+        head = card[card.index('class="head"'):card.index('class="grid"')]
+        self.assertLess(head.index('class="places"'), head.index('class="time"'))
 
 
 class RepoFilesTest(unittest.TestCase):

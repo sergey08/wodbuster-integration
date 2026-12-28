@@ -1,9 +1,11 @@
 # WodBuster for Home Assistant
 
-**Version 0.2.0-beta.1** — beta (stable: 0.1.1). Sign-in, agenda,
+**Version 0.2.0-beta.2** — beta (stable: 0.1.1). Sign-in, agenda,
 card, manual booking, cancelling and moving to another hour validated
-against a real account. This beta adds tapping an attendee photo to see
-it enlarged with their name. Automatic booking, the Sunday opening and
+against a real account. Tapping an attendee photo shows it enlarged
+with their name (validated), and this beta adds left/right arrows to
+move between the attendees of the same class plus the booked/total
+spots next to the class time. Automatic booking, the Sunday opening and
 the waiting list are implemented but not yet validated against a real
 Sunday opening.
 
@@ -19,8 +21,11 @@ which can change without notice. Not affiliated with WodBuster.
   day tabs and hour tabs and shows one hour at a time (opening on the
   hour you are booked into, the next class today, or your
   automatic-booking hour), with capacity, free spots and who is
-  signed up, with photos. Tap an attendee's photo to see it enlarged
-  with their name; tap outside, the ✕ or Escape closes it. The header
+  signed up, with photos, and the booked/total spots (for example
+  2/18) left of the class time. Tap an attendee's photo to see it
+  enlarged with their name; the ‹ › arrows (or ←/→ keys) move between
+  the attendees of that class, wrapping around at both ends, with a
+  counter such as 3/12. Tap outside, the ✕ or Escape closes it. The header
   shows your gym's name and your plan line: plan name, credits left,
   plan expiry, direct debit and
   courtesy days, as WodBuster returns them.
@@ -99,7 +104,8 @@ week is already visible, it still opens on Sunday. If today is not in
 the agenda shown, it opens on the first future day with published
 classes. A day you pick by hand stays picked across refreshes. The
 card shows the week agenda with classes, slots and attendee photos.
-Tap an attendee's photo to see it enlarged with their name. Tap a free
+Tap an attendee's photo to see it enlarged with their name and use
+the arrows to move between attendees. Tap a free
 slot (or **Book**) to sign up by hand, **Cancel booking** to
 leave a class you are in, and **Notify me** on a full class for the
 waiting list. Manual booking comes first: automatic booking stays off

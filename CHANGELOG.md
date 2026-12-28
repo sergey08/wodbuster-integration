@@ -5,6 +5,17 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.2 (2026-12-29)
+
+Beta: flechas izquierda/derecha en el visor de foto para cambiar entre
+los apuntados de la misma clase, con nombre actualizado, contador
+(3/12), teclado ←/→ y vuelta al principio al llegar al extremo. A la
+izquierda de la hora de la clase, plazas ocupadas/totales («2/18
+plazas», también en clases finalizadas como dato histórico). El visor
+de foto ampliada con nombre quedó validado en real por Iván antes de
+esta beta. Pendiente validar las flechas y las plazas antes de la
+estable 0.2.0.
+
 ## 0.2.0-beta.1 (2026-12-29)
 
 Beta: al pulsar la foto de un apuntado en la tarjeta se amplía y
