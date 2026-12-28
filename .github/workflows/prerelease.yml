@@ -1,9 +1,10 @@
-name: Prerelease
+name: Publish release
 
-# Publishes a prerelease when main carries a beta version in the
-# manifest and that tag does not exist yet. Idempotent: later pushes
-# with the same version do nothing. Stable versions are released
-# manually and never by this workflow.
+# Publishes a release when main carries a version in the manifest
+# whose tag does not exist yet: prerelease for -beta. versions, stable
+# (latest) otherwise. Idempotent: later pushes with the same version
+# do nothing. Release notes must exist at
+# .github/release-notes/v<version>.md before the version lands on main.
 on:
   push:
     branches: [main]
@@ -12,7 +13,7 @@ permissions:
   contents: write
 
 jobs:
-  prerelease:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,14 +23,11 @@ jobs:
           version=$(python3 -c "import json; print(json.load(open('custom_components/wodbuster/manifest.json'))['version'])")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
-      - name: Skip non-beta versions
-        if: ${{ !contains(steps.version.outputs.version, '-beta.') }}
-        run: echo "Version ${{ steps.version.outputs.version }} is not a beta; nothing to do."
-      - name: Publish prerelease if the tag is new
-        if: ${{ contains(steps.version.outputs.version, '-beta.') }}
+      - name: Publish release if the tag is new
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; nothing to do."
@@ -38,12 +36,18 @@ jobs:
           notes=".github/release-notes/$TAG.md"
           test -f "$notes" || { echo "Missing release notes: $notes"; exit 1; }
           (cd custom_components/wodbuster && zip -r ../../wodbuster.zip . -x '__pycache__/*' '*.pyc')
-          gh release create "$TAG" wodbuster.zip \
-            --prerelease \
-            --title "WodBuster $TAG" \
-            --notes-file "$notes"
+          if [[ "$VERSION" == *"-beta."* ]]; then
+            gh release create "$TAG" wodbuster.zip \
+              --prerelease \
+              --title "WodBuster $TAG" \
+              --notes-file "$notes"
+          else
+            gh release create "$TAG" wodbuster.zip \
+              --latest \
+              --title "WodBuster $TAG" \
+              --notes-file "$notes"
+          fi
       - name: Set repository topics (best effort)
-        if: ${{ contains(steps.version.outputs.version, '-beta.') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
