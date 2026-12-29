@@ -5,6 +5,24 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.8 (2026-12-29)
+
+Beta: corrección del cambio de hora rechazado en real (beta.7):
+WodBuster no deja reservar una segunda clase el mismo día mientras
+existe la primera, así que reservar la nueva antes de borrar la
+anterior no vale. Los parámetros de Calendario_Mover no se
+pudieron verificar sin adivinar contra una cuenta real (la app
+Android es un WebView sin esos textos, la web pública del box no
+trae el JS de reservas y ningún proyecto público los documenta).
+El cambio ahora: comprueba plazas libres en agenda fresca, borra
+la reserva anterior, reserva la nueva enseguida y verifica; si
+reservar falla, recupera la anterior al momento y dice el estado
+verificado, con el motivo concreto de WodBuster cuando lo da. Si
+ni la recuperación entra, aviso urgente en español. La
+confirmación de la tarjeta explica el orden con las dos horas.
+Clase nueva llena: no se toca la reserva actual. Tests del nuevo
+orden, de la recuperación y del aviso urgente.
+
 ## 0.2.0-beta.7 (2026-12-29)
 
 Beta: corrección del fallo real tras el cambio de hora: la reserva

@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.2.0-beta.7** — beta (stable: 0.1.1). Sign-in, agenda,
+**Version 0.2.0-beta.8** — beta (stable: 0.1.1). Sign-in, agenda,
 card, manual booking, cancelling and moving to another hour validated
 against a real account. Tapping an attendee photo shows it enlarged
 with their name (validated), with left/right arrows to move between
@@ -8,12 +8,12 @@ the attendees of the same class plus the booked/total spots next to
 the class time. Once you are booked that day, every other class that day
 is a move to that time ("Move to this time"), whether WodBuster
 marks it "Cambiable" or "Inscribible"; with no booking that day
-the button is plain "Book". This beta fixes the service response
-after a move: the booking landed but the card showed a raw Home
-Assistant error because the service returned no response. Every
-service now answers with a result dictionary and messages in the
-Home Assistant language, including "already booked at this time"
-and the verified state after refreshing.
+the button is plain "Book". This beta fixes moving to another hour: WodBuster rejects booking
+a second class the same day, so a move now cancels the previous
+booking first (after checking the new class still has free spots
+on a fresh agenda), books the new class immediately, and
+re-books the previous one at once if the new booking fails,
+reporting the verified state either way.
 Automatic booking, the Sunday opening and
 the waiting list are implemented but not yet validated against a real
 Sunday opening.
@@ -39,9 +39,12 @@ which can change without notice. Not affiliated with WodBuster.
   plan expiry, direct debit and
   courtesy days, as WodBuster returns them.
 - Book or cancel any class from the bundled card by tapping a free slot.
-  Booking another hour the same day moves your booking: the new class
-  is booked first and the previous one cancelled only after, so a
-  failure never leaves you without a booking. Classes WodBuster marks
+  Booking another hour the same day moves your booking: WodBuster
+  rejects a second booking that day, so the previous booking is
+  cancelled first (only after a fresh check that the new class has
+  free spots), the new class is booked immediately, and if that
+  fails your previous booking is re-booked at once and the real
+  verified state is shown. The confirmation explains this order. Classes WodBuster marks
   "Cambiable" (you are booked at another hour that day) show a
   "Move to this time" button and tappable free slots — as does every
   other class that day once you hold a booking, whatever its state. A full class offers the

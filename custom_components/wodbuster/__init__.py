@@ -229,11 +229,12 @@ def _register_services(hass: HomeAssistant) -> None:
                     "the class is full and cancelling may lose the "
                     "spot; confirm to cancel"))
         if action == "book":
-            # Booking another hour the same day moves the booking:
-            # new class first, old one cancelled only after it lands,
-            # so a failure never leaves the member without a booking.
-            # confirm here confirms cancelling the previous booking
-            # (the card asks with both hours named).
+            # Booking another hour the same day moves the booking.
+            # WodBuster rejects a second same-day booking, so the
+            # order is cancel-then-book with an immediate restore
+            # of the previous booking if the new one fails.
+            # confirm here confirms the move (the card explains
+            # the order with both hours named).
             try:
                 result = await book_replacing_same_day(
                     coordinator.api,

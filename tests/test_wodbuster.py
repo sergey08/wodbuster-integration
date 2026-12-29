@@ -575,13 +575,15 @@ class MoveBookingTest(unittest.TestCase):
         return asyncio.run(move.book_replacing_same_day(
             api_fake, agendas, target, confirm_cancel=True))
 
-    def test_books_new_before_cancelling_old(self):
+    def test_cancels_old_before_booking_new(self):
+        # WodBuster rejects a second same-day booking (real
+        # failure 2026-12-29), so the order is cancel-then-book.
         target = _cls(9, "17:30")
         old = _cls(7, "14:15", state="Borrable")
         fake = FakeApi({("book", "9"): {"correct": True},
                         ("cancel", "7"): {"correct": True}})
         result = self._run(fake, target, [old])
-        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
+        self.assertEqual([c[0] for c in fake.calls], ["cancel", "book"])
         self.assertEqual(result["moved_from"][0]["time"], "14:15")
         self.assertEqual(result["booked"]["time"], "17:30")
 
@@ -593,32 +595,35 @@ class MoveBookingTest(unittest.TestCase):
             self._run(fake, target, [old])
         self.assertEqual(fake.calls, [])
 
-    def test_rejected_new_booking_keeps_old(self):
+    def test_rejected_new_booking_restores_old(self):
         target = _cls(9, "17:30")
         old = _cls(7, "14:15", state="Borrable")
-        fake = FakeApi({("book", "9"): {"correct": False}})
+        fake = FakeApi({("cancel", "7"): {"correct": True},
+                        ("book", "9"): {"correct": False},
+                        ("book", "7"): {"correct": True}})
+        with self.assertRaises(move.MoveBlocked) as ctx:
+            self._run(fake, target, [old])
+        # Cancel old, book new fails, old re-booked at once.
+        self.assertEqual([c[0] for c in fake.calls],
+                         ["cancel", "book", "book"])
+        self.assertEqual(fake.calls[2][1], "7")
+        self.assertIn("was restored", str(ctx.exception))
+
+    def test_failed_cancel_keeps_old_and_books_nothing(self):
+        target = _cls(9, "17:30")
+        old = _cls(7, "14:15", state="Borrable")
+        fake = FakeApi({("cancel", "7"): {"correct": False,
+                                          "needs_confirm": True}})
         with self.assertRaises(move.MoveBlocked):
             self._run(fake, target, [old])
-        self.assertEqual([c[0] for c in fake.calls], ["book"])
-
-    def test_failed_cancel_keeps_both_and_reports(self):
-        target = _cls(9, "17:30")
-        old = _cls(7, "14:15", state="Borrable")
-        fake = FakeApi({("book", "9"): {"correct": True},
-                        ("cancel", "7"): {"correct": False,
-                                          "needs_confirm": True}})
-        with self.assertRaises(move.MovePartial) as ctx:
-            self._run(fake, target, [old])
-        self.assertEqual(ctx.exception.result["cancel_failed"][0]["time"],
-                         "14:15")
-        # One safe retry, then it reports instead of looping.
-        self.assertEqual(
-            [c[0] for c in fake.calls], ["book", "cancel", "cancel"])
+        self.assertEqual([c[0] for c in fake.calls], ["cancel"])
 
     def test_rejection_reason_reaches_the_card(self):
         target = _cls(9, "17:30")
         old = _cls(7, "14:15", state="Borrable")
-        fake = FakeApi({("book", "9"): {
+        fake = FakeApi({("cancel", "7"): {"correct": True},
+                        ("book", "7"): {"correct": True},
+                        ("book", "9"): {
             "correct": False, "reason": "Ya tienes una reserva ese día"}})
         with self.assertRaises(move.MoveBlocked) as ctx:
             self._run(fake, target, [old])
@@ -643,24 +648,33 @@ class MoveBookingTest(unittest.TestCase):
         self.assertTrue(result["already_booked"])
         self.assertEqual(fake.calls, [])
 
-    def test_unverified_booking_never_cancels_old(self):
+    def test_unverified_booking_restores_old(self):
         # Book reply says correct, but the reloaded agenda does not
-        # show the new booking: keep the old one, cancel nothing.
+        # show the new booking: re-book the previous one.
         target = _cls(9, "17:30")
         old = _cls(7, "14:15", state="Borrable")
         fake = FakeApi({("book", "9"): {"correct": True},
+                        ("book", "7"): {"correct": True},
                         ("cancel", "7"): {"correct": True}})
         agendas = {MONDAY: models.DayAgenda(
             day=MONDAY, classes=(target, old))}
 
+        gone_old = _cls(7, "14:15", state="Inscribible")
+        reloads = []
+
         async def reload_day(day):
-            return models.DayAgenda(day=day, classes=(target, old))
+            reloads.append(day)
+            if len(reloads) == 1:
+                return models.DayAgenda(day=day, classes=(target, old))
+            return models.DayAgenda(
+                day=day, classes=(target, gone_old))
 
         with self.assertRaises(move.MoveBlocked):
             asyncio.run(move.book_replacing_same_day(
                 fake, agendas, target, confirm_cancel=True,
                 reload_day=reload_day))
-        self.assertEqual([c[0] for c in fake.calls], ["book"])
+        self.assertEqual([c[0] for c in fake.calls],
+                         ["cancel", "book", "book"])
 
     def test_verified_booking_then_cancel_with_fresh_state(self):
         target = _cls(9, "17:30")
@@ -670,15 +684,20 @@ class MoveBookingTest(unittest.TestCase):
                         ("cancel", "7"): {"correct": True}})
         agendas = {MONDAY: models.DayAgenda(
             day=MONDAY, classes=(target, old))}
+        reloads = []
 
         async def reload_day(day):
+            reloads.append(day)
+            if len(reloads) == 1:
+                # Fresh check: free spots, old booking still there.
+                return models.DayAgenda(day=day, classes=(target, old))
             return models.DayAgenda(day=day, classes=(booked_target, old))
 
         result = asyncio.run(move.book_replacing_same_day(
             fake, agendas, target, confirm_cancel=True,
             reload_day=reload_day))
         self.assertEqual(result["moved_from"][0]["time"], "14:15")
-        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
+        self.assertEqual([c[0] for c in fake.calls], ["cancel", "book"])
 
     def test_cancel_retry_after_reload_shows_it_gone(self):
         # First cancel reply is a rejection, but the reload shows
@@ -697,8 +716,10 @@ class MoveBookingTest(unittest.TestCase):
         async def reload_day(day):
             reloads.append(day)
             if len(reloads) == 1:
+                return models.DayAgenda(day=day, classes=(target, old))
+            if len(reloads) == 2:
                 return models.DayAgenda(
-                    day=day, classes=(booked_target, old))
+                    day=day, classes=(target, gone_old))
             return models.DayAgenda(
                 day=day, classes=(booked_target, gone_old))
 
@@ -707,7 +728,7 @@ class MoveBookingTest(unittest.TestCase):
             reload_day=reload_day))
         self.assertEqual(result["moved_from"][0]["time"], "14:15")
         self.assertEqual(
-            [c[0] for c in fake.calls], ["book", "cancel"])
+            [c[0] for c in fake.calls], ["cancel", "book"])
 
 
 class CardHourTabsTest(unittest.TestCase):
@@ -853,7 +874,7 @@ class ChangeableStateTest(unittest.TestCase):
         self.assertFalse(target.is_booked)
         self.assertIn("Cambiable", const.KNOWN_STATES)
 
-    def test_move_into_changeable_books_first_then_cancels(self):
+    def test_move_into_changeable_cancels_first_then_books(self):
         target = _cls(9, "14:15", state="Cambiable", attendees=5)
         old = _cls(7, "11:15", state="Borrable")
         fake = FakeApi({("book", "9"): {"correct": True},
@@ -862,7 +883,7 @@ class ChangeableStateTest(unittest.TestCase):
             day=MONDAY, classes=(target, old))}
         result = asyncio.run(move.book_replacing_same_day(
             fake, agendas, target, confirm_cancel=True))
-        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
+        self.assertEqual([c[0] for c in fake.calls], ["cancel", "book"])
         self.assertEqual(result["moved_from"][0]["time"], "11:15")
         self.assertEqual(result["booked"]["time"], "14:15")
 
@@ -975,23 +996,31 @@ class RotatingIdTest(unittest.TestCase):
                           state="Borrable")
         agendas = {MONDAY: models.DayAgenda(
             day=MONDAY, classes=(old, target))}
-        # After booking, the reload carries brand new tokens.
-        landed = self._class("r1_new_target", "14:15", "FULLBODY",
+        # Every reload carries brand new tokens.
+        fresh_target = self._class("r1_new_target", "14:15",
+                                   "FULLBODY", state="Cambiable")
+        landed = self._class("r1_newer_target", "14:15", "FULLBODY",
                              state="Borrable")
         still_old = self._class("r1_new_booking", "11:15", "PIERNA",
                                 state="Borrable")
+        reloads = []
 
         async def reload_day(day):
+            reloads.append(day)
+            if len(reloads) == 1:
+                return models.DayAgenda(
+                    day=day, classes=(still_old, fresh_target))
             return models.DayAgenda(day=day, classes=(still_old, landed))
 
-        fake = FakeApi({("book", "r1_old_target"): {"correct": True},
+        fake = FakeApi({("book", "r1_new_target"): {"correct": True},
                         ("cancel", "r1_new_booking"): {"correct": True}})
         result = asyncio.run(move.book_replacing_same_day(
             fake, agendas, target, confirm_cancel=True,
             reload_day=reload_day))
-        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
-        # The cancel used the fresh token from the reload.
-        self.assertEqual(fake.calls[1][1], "r1_new_booking")
+        self.assertEqual([c[0] for c in fake.calls], ["cancel", "book"])
+        # Both writes used fresh tokens from the reload.
+        self.assertEqual(fake.calls[0][1], "r1_new_booking")
+        self.assertEqual(fake.calls[1][1], "r1_new_target")
         self.assertEqual(result["moved_from"][0]["time"], "11:15")
         self.assertNotIn("class_id", result["booked"])
 
@@ -1069,7 +1098,10 @@ class ServiceResponseTest(unittest.TestCase):
     def test_rejected_move_message_spanish_keeps_booking(self):
         target = _cls(9, "14:15")
         old = _cls(7, "11:15", state="Borrable")
-        fake = FakeApi({("book", "9"): {"correct": False}})
+        fake = FakeApi({("cancel", "7"): {"correct": True},
+                        ("book", "9"): {"correct": False,
+                                         "reason": "Motivo concreto"},
+                        ("book", "7"): {"correct": True}})
         agendas = {MONDAY: models.DayAgenda(
             day=MONDAY, classes=(target, old))}
         with self.assertRaises(move.MoveBlocked) as ctx:
@@ -1078,14 +1110,20 @@ class ServiceResponseTest(unittest.TestCase):
                 spanish=True))
         message = str(ctx.exception)
         self.assertIn("ha rechazado la nueva reserva", message)
-        self.assertIn("tu reserva actual se mantiene", message)
+        self.assertIn("Motivo concreto", message)
+        self.assertIn("se ha recuperado tu reserva de las 11:15",
+                      message)
         self.assertNotIn("rejected the new booking", message)
-        self.assertEqual([c[0] for c in fake.calls], ["book"])
+        self.assertEqual([c[0] for c in fake.calls],
+                         ["cancel", "book", "book"])
 
     def test_rejected_move_message_english(self):
         target = _cls(9, "14:15")
         old = _cls(7, "11:15", state="Borrable")
-        fake = FakeApi({("book", "9"): {"correct": False}})
+        fake = FakeApi({("cancel", "7"): {"correct": True},
+                        ("book", "9"): {"correct": False,
+                                         "reason": "Motivo concreto"},
+                        ("book", "7"): {"correct": True}})
         agendas = {MONDAY: models.DayAgenda(
             day=MONDAY, classes=(target, old))}
         with self.assertRaises(move.MoveBlocked) as ctx:
@@ -1093,22 +1131,24 @@ class ServiceResponseTest(unittest.TestCase):
                 fake, agendas, target, confirm_cancel=True,
                 spanish=False))
         self.assertIn("rejected the new booking", str(ctx.exception))
-        self.assertIn("existing booking was kept",
+        self.assertIn("Motivo concreto", str(ctx.exception))
+        self.assertIn("your booking at 11:15 was restored",
                       str(ctx.exception))
 
     def test_partial_move_message_spanish_reports_both(self):
         target = _cls(9, "14:15")
         old = _cls(7, "11:15", state="Borrable")
-        fake = FakeApi({("book", "9"): {"correct": True},
-                        ("cancel", "7"): {"correct": False}})
+        fake = FakeApi({("cancel", "7"): {"correct": True},
+                        ("book", "9"): {"correct": False},
+                        ("book", "7"): {"correct": False}})
         agendas = {MONDAY: models.DayAgenda(
             day=MONDAY, classes=(target, old))}
         with self.assertRaises(move.MovePartial) as ctx:
             asyncio.run(move.book_replacing_same_day(
                 fake, agendas, target, confirm_cancel=True,
                 spanish=True))
-        self.assertIn("estás apuntado en las dos",
-                      str(ctx.exception))
+        self.assertIn("ATENCIÓN", str(ctx.exception))
+        self.assertIn("apúntate a mano ya", str(ctx.exception))
         self.assertIsInstance(ctx.exception.result, dict)
 
     def test_card_already_booked_and_no_raw_python_errors(self):
@@ -1125,3 +1165,58 @@ class ServiceResponseTest(unittest.TestCase):
         self.assertIn("Estado verificado: estás apuntado a las",
                       init)
         self.assertNotIn("WodBuster rejected the request\"\n", init)
+
+
+class MoveSafetyNetTest(unittest.TestCase):
+    """Beta.8: cancel-then-book with a restore safety net.
+
+    Real failure 2026-12-29 (beta.7): changing to 14:15 with 13
+    free spots was rejected because booking the new class while
+    the 11:15 booking existed is not allowed. Calendario_Mover
+    parameters could not be verified (WebView APK, no public
+    booking JS, no public project), so the move cancels first,
+    books immediately, and re-books the previous class on failure.
+    """
+
+    def test_fresh_full_target_touches_nothing(self):
+        target = _cls(9, "14:15", state="Cambiable", attendees=5)
+        old = _cls(7, "11:15", state="Borrable")
+        full_target = _cls(9, "14:15", state="Avisable", attendees=18)
+        fake = FakeApi({})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+
+        async def reload_day(day):
+            return models.DayAgenda(
+                day=day, classes=(full_target, old))
+
+        with self.assertRaises(move.MoveBlocked) as ctx:
+            asyncio.run(move.book_replacing_same_day(
+                fake, agendas, target, confirm_cancel=True,
+                reload_day=reload_day, spanish=True))
+        self.assertIn("está llena", str(ctx.exception))
+        self.assertEqual(fake.calls, [])
+
+    def test_unrefreshable_agenda_touches_nothing(self):
+        target = _cls(9, "14:15", state="Cambiable", attendees=5)
+        old = _cls(7, "11:15", state="Borrable")
+        fake = FakeApi({})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+
+        async def reload_day(day):
+            raise RuntimeError("boom")
+
+        with self.assertRaises(move.MoveBlocked):
+            asyncio.run(move.book_replacing_same_day(
+                fake, agendas, target, confirm_cancel=True,
+                reload_day=reload_day, spanish=True))
+        self.assertEqual(fake.calls, [])
+
+    def test_card_confirm_explains_order_and_restore(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        self.assertIn("primero se borra esa reserva", card)
+        self.assertIn("se recupera la de las {from}", card)
+        self.assertIn("cancelled first", card)
+        self.assertIn("booking is restored", card)
