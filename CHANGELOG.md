@@ -5,6 +5,17 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.5 (2026-12-29)
+
+Beta: aclaración confirmada por Iván —«si ya estoy apuntado a una,
+el resto son todo cambiables a esta hora»—: con una reserva ese
+día, todas las demás clases muestran «Cambiar a esta hora», vengan
+con estado Cambiable o Inscribible, con confirmación de las dos
+horas y movimiento seguro. Sin reserva ese día, «Apuntarme» normal.
+Era ya el comportamiento de la beta.4; esta beta lo deja explícito
+en notas, README y tests. Icono nuevo verificado en el zip de la
+beta.4: PNG brand idénticos a la opción 4 elegida (W neón).
+
 ## 0.2.0-beta.4 (2026-12-29)
 
 Beta: corrección del estado real «Cambiable» de WodBuster, visto en

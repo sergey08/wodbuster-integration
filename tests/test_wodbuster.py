@@ -921,3 +921,16 @@ class ChangeableStateTest(unittest.TestCase):
         agendas = {MONDAY: models.DayAgenda(
             day=MONDAY, classes=(manual, target))}
         self.assertEqual(auto.decide(agendas, rule, set(), now), [])
+
+    def test_card_all_other_classes_are_move_when_booked_that_day(self):
+        # Iván, 2026-12-29: "Si ya estoy apuntado a una, el resto
+        # son todo cambiables a esta hora" — Inscribible or
+        # Cambiable alike, the button is "Cambiar a esta hora"
+        # whenever another booking exists that day, and plain
+        # "Apuntarme" only with no booking that day.
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn(
+            'else if (c.state === "Inscribible" || c.state === "Cambiable")',
+            card)
+        self.assertIn("const other = this._sameDayBooking(c);", card)
+        self.assertIn("other ? t.moveTo : t.book", card)
