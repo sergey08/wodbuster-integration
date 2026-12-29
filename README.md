@@ -1,16 +1,19 @@
 # WodBuster for Home Assistant
 
-**Version 0.2.0-beta.6** — beta (stable: 0.1.1). Sign-in, agenda,
+**Version 0.2.0-beta.7** — beta (stable: 0.1.1). Sign-in, agenda,
 card, manual booking, cancelling and moving to another hour validated
 against a real account. Tapping an attendee photo shows it enlarged
 with their name (validated), with left/right arrows to move between
 the attendees of the same class plus the booked/total spots next to
-the class time. This beta fixes the real WodBuster "Cambiable" state:
-when you are already booked at another hour that day, a class with
-free spots now offers "Move to this time" instead of no button.
-In fact, once you are booked that day, every other class that day
-is a move to that time, whether WodBuster marks it "Cambiable" or
-"Inscribible"; with no booking that day the button is plain "Book".
+the class time. Once you are booked that day, every other class that day
+is a move to that time ("Move to this time"), whether WodBuster
+marks it "Cambiable" or "Inscribible"; with no booking that day
+the button is plain "Book". This beta fixes the service response
+after a move: the booking landed but the card showed a raw Home
+Assistant error because the service returned no response. Every
+service now answers with a result dictionary and messages in the
+Home Assistant language, including "already booked at this time"
+and the verified state after refreshing.
 Automatic booking, the Sunday opening and
 the waiting list are implemented but not yet validated against a real
 Sunday opening.

@@ -1015,3 +1015,113 @@ class RotatingIdTest(unittest.TestCase):
         self.assertNotIn("not found on {day", init)
         self.assertIn("No se encontró la clase de las", init)
         self.assertIn("was not ", init)
+
+
+class ServiceResponseTest(unittest.TestCase):
+    """Beta.7: services always answer with a dict, in HA's language.
+
+    Real failure 2026-12-29: the move to 14:15 landed, but the card
+    showed HA's "expected a dictionary, but got NoneType" because
+    the service wrappers awaited the action and returned None.
+    """
+
+    def test_every_wrapper_returns_the_action_dict(self):
+        init = (PKG / "__init__.py").read_text(encoding="utf-8")
+        for action in ("book", "cancel", "waitlist_join",
+                       "waitlist_leave"):
+            self.assertIn(f'return await _action(call, "{action}")',
+                          init)
+        self.assertNotIn("await _action(call,", init.replace(
+            "return await _action(call,", ""))
+        # refresh answers a dict too, and every service declares
+        # optional response support.
+        self.assertIn('return {"refreshed": True,', init)
+        self.assertGreaterEqual(
+            init.count("supports_response=SupportsResponse.OPTIONAL"),
+            3)
+        # No action path falls through to None.
+        services = init[init.index("def _register_services"):]
+        self.assertNotIn("return None", services)
+
+    def test_move_success_and_already_booked_are_dicts(self):
+        target = _cls(9, "14:15")
+        old = _cls(7, "11:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": True}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+        result = asyncio.run(move.book_replacing_same_day(
+            fake, agendas, target, confirm_cancel=True, spanish=True))
+        self.assertIsInstance(result, dict)
+        self.assertEqual(result["booked"]["time"], "14:15")
+        self.assertEqual(result["moved_from"][0]["time"], "11:15")
+        self.assertFalse(result["already_booked"])
+
+        booked = _cls(9, "14:15", state="Borrable")
+        result = asyncio.run(move.book_replacing_same_day(
+            FakeApi({}),
+            {MONDAY: models.DayAgenda(day=MONDAY, classes=(booked,))},
+            booked, confirm_cancel=True, spanish=True))
+        self.assertIsInstance(result, dict)
+        self.assertTrue(result["already_booked"])
+        self.assertEqual(result["moved_from"], [])
+
+    def test_rejected_move_message_spanish_keeps_booking(self):
+        target = _cls(9, "14:15")
+        old = _cls(7, "11:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": False}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+        with self.assertRaises(move.MoveBlocked) as ctx:
+            asyncio.run(move.book_replacing_same_day(
+                fake, agendas, target, confirm_cancel=True,
+                spanish=True))
+        message = str(ctx.exception)
+        self.assertIn("ha rechazado la nueva reserva", message)
+        self.assertIn("tu reserva actual se mantiene", message)
+        self.assertNotIn("rejected the new booking", message)
+        self.assertEqual([c[0] for c in fake.calls], ["book"])
+
+    def test_rejected_move_message_english(self):
+        target = _cls(9, "14:15")
+        old = _cls(7, "11:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": False}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+        with self.assertRaises(move.MoveBlocked) as ctx:
+            asyncio.run(move.book_replacing_same_day(
+                fake, agendas, target, confirm_cancel=True,
+                spanish=False))
+        self.assertIn("rejected the new booking", str(ctx.exception))
+        self.assertIn("existing booking was kept",
+                      str(ctx.exception))
+
+    def test_partial_move_message_spanish_reports_both(self):
+        target = _cls(9, "14:15")
+        old = _cls(7, "11:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": False}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+        with self.assertRaises(move.MovePartial) as ctx:
+            asyncio.run(move.book_replacing_same_day(
+                fake, agendas, target, confirm_cancel=True,
+                spanish=True))
+        self.assertIn("estás apuntado en las dos",
+                      str(ctx.exception))
+        self.assertIsInstance(ctx.exception.result, dict)
+
+    def test_card_already_booked_and_no_raw_python_errors(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        self.assertIn("Ya estás apuntado a las {time}.", card)
+        self.assertIn("You are already booked at {time}.", card)
+        self.assertIn("result.already_booked", card)
+        # Raw HA/Python error text is replaced by the localized
+        # generic message, never shown as-is.
+        self.assertIn("NoneType|expected a dictionary", card)
+        init = (PKG / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("Ya estás apuntado a las", init)
+        self.assertIn("Estado verificado: estás apuntado a las",
+                      init)
+        self.assertNotIn("WodBuster rejected the request\"\n", init)

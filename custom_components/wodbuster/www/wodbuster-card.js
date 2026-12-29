@@ -45,6 +45,7 @@ const WB_I18N = {
     places: "{booked}/{capacity} spots",
     moveTo: "Move to this time",
     unknownState: "WodBuster state \u201c{state}\u201d: booking is not offered here. Try the app.",
+    alreadyBooked: "You are already booked at {time}.",
   },
   es: {
     title: "WodBuster",
@@ -88,6 +89,7 @@ const WB_I18N = {
     places: "{booked}/{capacity} plazas",
     moveTo: "Cambiar a esta hora",
     unknownState: "Estado de WodBuster \u00ab{state}\u00bb: aqu\u00ed no se ofrece reserva. Prueba en la app.",
+    alreadyBooked: "Ya estás apuntado a las {time}.",
   },
 };
 
@@ -281,9 +283,13 @@ class WodBusterCard extends HTMLElement {
         time: gymClass.time,
         activity: gymClass.activity,
         ...(confirm ? { confirm: true } : {}),
-      }, undefined, true, service === "book");
+      }, undefined, true, true);
       const result = response && response.response;
-      if (result && result.moved_from && result.moved_from.length) {
+      if (result && result.already_booked) {
+        window.alert(this._t().alreadyBooked
+          .replace("{time}", (result.booked && result.booked.time)
+            || gymClass.time));
+      } else if (result && result.moved_from && result.moved_from.length) {
         const t = this._t();
         window.alert(t.moved
           .replace("{from}", result.moved_from.map((m) => m.time).join(", "))
@@ -302,9 +308,12 @@ class WodBusterCard extends HTMLElement {
         // both after a failed move, or full class keeping yours),
         // with Home Assistant's "Failed to call service ..." prefix
         // stripped so the concrete cause is what shows.
-        const clean = message.replace(
-          /^Failed to call service [^.]+\.[^.]*\.\s*/, "");
-        window.alert(clean && clean !== message ? clean : message);
+        const clean = message
+          .replace(/^Failed to call service [^.]+\.[^.]*\.\s*/, "")
+          .replace(/^confirmation_required:\s*/, "");
+        const raw = /NoneType|expected a dictionary|Failed to process/
+          .test(clean);
+        window.alert(raw || !clean ? this._t().error : clean);
       } else {
         window.alert(this._t().error);
       }

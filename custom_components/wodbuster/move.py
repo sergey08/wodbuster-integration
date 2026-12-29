@@ -52,6 +52,10 @@ def same_day_bookings(agendas, target, now=None):
     ]
 
 
+def _text(spanish, es, en):
+    return es if spanish else en
+
+
 def _summary(gym_class):
     return {
         "date": gym_class.day.isoformat(),
@@ -85,7 +89,7 @@ async def _reload(reload_day, day):
 
 async def book_replacing_same_day(api, agendas, target, *,
                                   confirm_cancel=False, now=None,
-                                  reload_day=None):
+                                  reload_day=None, spanish=False):
     """Book ``target``; cancel other same-day bookings after it lands.
 
     Returns a result dict for the service response / card notice.
@@ -106,18 +110,29 @@ async def book_replacing_same_day(api, agendas, target, *,
                 "cancel_failed": [], "already_booked": True}
     if others and not confirm_cancel:
         raise MoveBlocked(
-            "confirmation_required: you are already booked that day; "
-            "call again with confirm: true to move the booking")
+            "confirmation_required: " + _text(
+                spanish,
+                "ya estás apuntado ese día; confirma para cambiar "
+                "la reserva a esta hora",
+                "you are already booked that day; confirm to move "
+                "the booking to this time"))
     if others and (target.full or target.is_full_state):
-        raise MoveBlocked(
-            "the new class is full; your existing booking was kept")
+        raise MoveBlocked(_text(
+            spanish,
+            "La clase nueva está llena; tu reserva actual se "
+            "mantiene",
+            "The new class is full; your existing booking was kept"))
     reply = await api.async_send("book", target)
     if not reply.get("correct"):
         reason = reply.get("reason")
         raise MoveBlocked(
-            "WodBuster rejected the new booking"
+            _text(spanish,
+                  "WodBuster ha rechazado la nueva reserva",
+                  "WodBuster rejected the new booking")
             + (f": {reason}" if reason else "")
-            + "; your existing booking was kept")
+            + _text(spanish,
+                    "; tu reserva actual se mantiene",
+                    "; your existing booking was kept"))
     # Verify the booking really landed before cancelling the old
     # one. A correct reply with no booking visible after a reload
     # (and one short wait + second reload) means do not cancel.
@@ -129,10 +144,14 @@ async def book_replacing_same_day(api, agendas, target, *,
             agenda = await _reload(reload_day, target.day)
             landed = _find(agenda, target) if agenda else None
         if agenda is not None and (landed is None or not landed.is_booked):
-            raise MoveBlocked(
-                "WodBuster accepted the booking but it does not show "
-                "in the agenda yet; your existing booking was kept, "
-                "refresh and check before trying again")
+            raise MoveBlocked(_text(
+                spanish,
+                "WodBuster aceptó la reserva, pero aún no sale en "
+                "la agenda; tu reserva actual se mantiene. "
+                "Refresca y compruébalo antes de intentarlo otra vez",
+                "WodBuster accepted the booking but it does not "
+                "show in the agenda yet; your existing booking was "
+                "kept. Refresh and check before trying again"))
         if landed is not None:
             # Fresh copies of the old bookings, with current ids/state.
             fresh = []
@@ -149,7 +168,7 @@ async def book_replacing_same_day(api, agendas, target, *,
                         other.activity, other.start.strftime("%H:%M"))
             others = fresh
     result = {"booked": _summary(target), "moved_from": [],
-              "cancel_failed": []}
+              "cancel_failed": [], "already_booked": False}
     for other in others:
         error = None
         for attempt in (1, 2):
@@ -197,8 +216,13 @@ async def book_replacing_same_day(api, agendas, target, *,
         failed = ", ".join(
             f"{m['time']} ({m['error']})" for m in result["cancel_failed"])
         raise MovePartial(
-            "booked the new class, but cancelling the previous one "
-            f"failed for {failed}; you are booked in both, cancel "
-            "one by hand",
+            _text(
+                spanish,
+                "Reservada la clase nueva, pero no se pudo borrar "
+                f"la anterior ({failed}); estás apuntado en las "
+                "dos, borra una a mano",
+                "Booked the new class, but cancelling the previous "
+                f"one failed for {failed}; you are booked in both, "
+                "cancel one by hand"),
             result)
     return result

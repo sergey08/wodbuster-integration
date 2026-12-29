@@ -5,6 +5,18 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.7 (2026-12-29)
+
+Beta: corrección del fallo real tras el cambio de hora: la reserva
+nueva entraba, pero la tarjeta enseñaba «expected a dictionary, but
+got NoneType» porque los envoltorios de servicio no devolvían el
+diccionario de respuesta. Ahora book, cancel, waitlist_join,
+waitlist_leave y refresh devuelven siempre un diccionario, también
+en ya-apuntado y éxito parcial. Mensajes en el idioma de Home
+Assistant, sin inglés crudo: «Ya estás apuntado a las 14:15» y, si
+algo falla tras entrar la acción, el estado real verificado tras
+refrescar. Tests de respuesta en todos los caminos.
+
 ## 0.2.0-beta.6 (2026-12-29)
 
 Beta: corrección del fallo real al cambiar de hora («Class …

@@ -19,11 +19,65 @@ from homeassistant.helpers.storage import Store
 from .api import WodBusterApi
 from .const import CARD_URL, CONF_BOX, CONF_EMAIL, CONF_PASSWORD, DOMAIN, PLATFORMS
 from .coordinator import WodBusterCoordinator
-from .errors import WodBusterError
+from .errors import (
+    Blocked,
+    LoginRejected,
+    SessionExpired,
+    UnexpectedResponse,
+    Unreachable,
+    WodBusterError,
+)
 from .models import find_class
 from .move import MoveBlocked, MovePartial, book_replacing_same_day
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _spanish(hass) -> bool:
+    return str(getattr(hass.config, "language", "") or "").startswith("es")
+
+
+def _text(spanish: bool, es: str, en: str) -> str:
+    return es if spanish else en
+
+
+def _error_message(hass, err: Exception) -> str:
+    """User-facing message in the HA language, no raw Python types."""
+    spanish = _spanish(hass)
+    if isinstance(err, LoginRejected):
+        return _text(spanish,
+                     "WodBuster ha rechazado el correo o la contraseña",
+                     "WodBuster rejected the email or password")
+    if isinstance(err, (SessionExpired,)):
+        return _text(spanish,
+                     "La sesión de WodBuster ha caducado; vuelve a "
+                     "intentarlo",
+                     "The WodBuster session expired; please try again")
+    if isinstance(err, Blocked):
+        return _text(spanish,
+                     "WodBuster ha bloqueado la petición (comprobación "
+                     "de seguridad); inténtalo en unos minutos",
+                     "WodBuster blocked the request (security check); "
+                     "try again in a few minutes")
+    if isinstance(err, Unreachable):
+        return _text(spanish,
+                     "No se ha podido contactar con WodBuster; "
+                     "inténtalo en unos minutos",
+                     "Could not reach WodBuster; try again in a few "
+                     "minutes")
+    if isinstance(err, UnexpectedResponse):
+        return _text(spanish,
+                     "WodBuster ha devuelto una respuesta inesperada; "
+                     "refresca y comprueba tu reserva antes de "
+                     "intentarlo otra vez",
+                     "WodBuster returned an unexpected response; "
+                     "refresh and check your booking before trying "
+                     "again")
+    return _text(spanish,
+                 "WodBuster no ha podido completar la acción; "
+                 "refresca y comprueba tu reserva",
+                 "WodBuster could not complete the action; refresh "
+                 "and check your booking")
 
 SERVICE_SCHEMA = vol.Schema({
     vol.Required("class_id"): cv.string,
@@ -85,7 +139,10 @@ def _coordinator(hass, entry_id=None):
     else:
         coordinator = None
     if coordinator is None:
-        raise HomeAssistantError("WodBuster is not configured (or entry_id is required)")
+        raise HomeAssistantError(_text(
+            _spanish(hass),
+            "WodBuster no está configurado (o falta entry_id)",
+            "WodBuster is not configured (or entry_id is required)"))
     return coordinator
 
 
@@ -106,6 +163,25 @@ def _not_found_message(hass, day, start, activity):
                 "Vuelve a intentarlo")
     return (f"The {when}class on {day.strftime('%d/%m')} was not "
             "found after refreshing. Please try again")
+
+
+def _verified_bookings(coordinator, day):
+    """Times the member is really booked that day, after a refresh."""
+    agenda = (coordinator.data or {}).get("agendas", {}).get(day)
+    if agenda is None:
+        return []
+    return [c.start.strftime("%H:%M") for c in agenda.classes
+            if c.is_booked]
+
+
+def _verified_text(hass, coordinator, day):
+    times = _verified_bookings(coordinator, day)
+    if not times:
+        return ""
+    joined = ", ".join(times)
+    return _text(_spanish(hass),
+                 f". Estado verificado: estás apuntado a las {joined}",
+                 f". Verified state: you are booked at {joined}")
 
 
 def _register_services(hass: HomeAssistant) -> None:
@@ -135,8 +211,7 @@ def _register_services(hass: HomeAssistant) -> None:
                 call.data.get("activity")))
         now = datetime.now(ZoneInfo(hass.config.time_zone))
         if gym_class.is_past(now):
-            spanish = str(getattr(hass.config, "language", "")
-                          or "").startswith("es")
+            spanish = _spanish(hass)
             raise HomeAssistantError(
                 f"La clase de las {gym_class.start:%H:%M} del "
                 f"{day.strftime('%d/%m')} ya ha empezado o terminado"
@@ -147,8 +222,12 @@ def _register_services(hass: HomeAssistant) -> None:
         confirm = bool(call.data.get("confirm"))
         if action == "cancel" and gym_class.full and not confirm:
             raise HomeAssistantError(
-                "confirmation_required: the class is full, cancelling may "
-                "lose the spot; call again with confirm: true")
+                "confirmation_required: " + _text(
+                    _spanish(hass),
+                    "la clase está llena y al borrar puede que no "
+                    "recuperes la plaza; confirma para borrar",
+                    "the class is full and cancelling may lose the "
+                    "spot; confirm to cancel"))
         if action == "book":
             # Booking another hour the same day moves the booking:
             # new class first, old one cancelled only after it lands,
@@ -160,16 +239,18 @@ def _register_services(hass: HomeAssistant) -> None:
                     coordinator.api,
                     (coordinator.data or {}).get("agendas", {}),
                     gym_class, confirm_cancel=confirm, now=now,
-                    reload_day=coordinator.api.async_load_day)
-            except MoveBlocked as err:
-                await coordinator.async_request_refresh()
-                raise HomeAssistantError(str(err)) from err
-            except MovePartial as err:
-                await coordinator.async_request_refresh()
-                raise HomeAssistantError(str(err)) from err
+                    reload_day=coordinator.api.async_load_day,
+                    spanish=_spanish(hass))
+            except (MoveBlocked, MovePartial) as err:
+                await coordinator.async_refresh()
+                raise HomeAssistantError(
+                    str(err) + _verified_text(hass, coordinator, day)
+                ) from err
             except WodBusterError as err:
-                await coordinator.async_request_refresh()
-                raise HomeAssistantError(str(err)) from err
+                await coordinator.async_refresh()
+                raise HomeAssistantError(
+                    _error_message(hass, err)
+                    + _verified_text(hass, coordinator, day)) from err
             await coordinator.async_clear_manual_cancel(gym_class)
             # moved_from summaries carry the stable identity; the
             # classes themselves are in the refreshed agenda.
@@ -181,51 +262,110 @@ def _register_services(hass: HomeAssistant) -> None:
                 if previous is not None:
                     await coordinator.async_record_manual_cancel(previous)
             await coordinator.async_request_refresh()
+            when = gym_class.start.strftime("%H:%M")
+            if result.get("already_booked"):
+                result["message"] = _text(
+                    _spanish(hass),
+                    f"Ya estás apuntado a las {when}",
+                    f"You are already booked at {when}")
+            elif result.get("moved_from"):
+                result["message"] = _text(
+                    _spanish(hass),
+                    f"Cambiado: reservada la de las {when}",
+                    f"Moved: booked the {when} class")
+            else:
+                result["message"] = _text(
+                    _spanish(hass),
+                    f"Apuntado a las {when}",
+                    f"Booked at {when}")
             return result
         try:
             reply = await coordinator.api.async_send(
                 action, gym_class, confirm=confirm and action == "cancel")
         except WodBusterError as err:
-            raise HomeAssistantError(str(err)) from err
+            await coordinator.async_refresh()
+            raise HomeAssistantError(
+                _error_message(hass, err)
+                + _verified_text(hass, coordinator, day)) from err
         if reply.get("needs_confirm") and not confirm:
             raise HomeAssistantError(
-                "confirmation_required: late cancellation counts as attended "
-                "and uses a credit; call again with confirm: true")
+                "confirmation_required: " + _text(
+                    _spanish(hass),
+                    "cancelación tardía: cuenta como asistida y "
+                    "gasta un crédito; confirma para borrar",
+                    "late cancellation counts as attended and uses "
+                    "a credit; confirm to cancel"))
         if not reply.get("correct"):
             reason = reply.get("reason")
+            await coordinator.async_refresh()
             raise HomeAssistantError(
-                "WodBuster rejected the request"
-                + (f": {reason}" if reason else ""))
+                _text(_spanish(hass),
+                      "WodBuster ha rechazado la petición",
+                      "WodBuster rejected the request")
+                + (f": {reason}" if reason else "")
+                + _verified_text(hass, coordinator, day))
         if action == "cancel":
             await coordinator.async_record_manual_cancel(gym_class)
         await coordinator.async_request_refresh()
-        return None
+        when = gym_class.start.strftime("%H:%M")
+        messages = {
+            "cancel": (f"Reserva de las {when} borrada",
+                       f"Booking at {when} cancelled"),
+            "waitlist_join": (
+                f"En lista de espera de las {when}; te avisarán "
+                "si queda una plaza libre",
+                f"On the waiting list for {when}; you will be "
+                "notified if a spot opens"),
+            "waitlist_leave": (
+                f"Has salido de la lista de espera de las {when}",
+                f"You left the waiting list for {when}"),
+        }
+        es, en = messages.get(action, ("Hecho", "Done"))
+        return {
+            "action": action,
+            "date": day.isoformat(),
+            "time": when,
+            "activity": gym_class.activity,
+            "message": _text(_spanish(hass), es, en),
+        }
 
+    # Every wrapper returns the action dict: with
+    # SupportsResponse.OPTIONAL, returning None is what produced
+    # HA's "expected a dictionary, but got NoneType" after a move
+    # that had actually landed.
     async def _book(call):
-        await _action(call, "book")
+        return await _action(call, "book")
 
     async def _cancel(call):
-        await _action(call, "cancel")
+        return await _action(call, "cancel")
 
     async def _join(call):
-        await _action(call, "waitlist_join")
+        return await _action(call, "waitlist_join")
 
     async def _leave(call):
-        await _action(call, "waitlist_leave")
+        return await _action(call, "waitlist_leave")
 
     async def _refresh(call):
         coordinator = _coordinator(hass, call.data.get("entry_id"))
         await coordinator.async_request_refresh()
+        return {"refreshed": True,
+                "message": _text(_spanish(hass),
+                                 "Agenda actualizada",
+                                 "Agenda refreshed")}
 
     hass.services.async_register(
         DOMAIN, "book", _book, schema=SERVICE_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL)
-    hass.services.async_register(DOMAIN, "cancel", _cancel, schema=SERVICE_SCHEMA)
-    hass.services.async_register(DOMAIN, "waitlist_join", _join, schema=SERVICE_SCHEMA)
-    hass.services.async_register(DOMAIN, "waitlist_leave", _leave, schema=SERVICE_SCHEMA)
+    for name, handler in (("cancel", _cancel),
+                          ("waitlist_join", _join),
+                          ("waitlist_leave", _leave)):
+        hass.services.async_register(
+            DOMAIN, name, handler, schema=SERVICE_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(
         DOMAIN, "refresh", _refresh,
-        schema=vol.Schema({vol.Optional("entry_id"): cv.string}))
+        schema=vol.Schema({vol.Optional("entry_id"): cv.string}),
+        supports_response=SupportsResponse.OPTIONAL)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
