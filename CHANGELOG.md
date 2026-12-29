@@ -5,6 +5,21 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0 (2026-12-29)
+
+Estable, validada en real por Iván («ahora sí funciona»): foto de
+apuntado ampliada con nombre y flechas para cambiar entre los de la
+misma clase, plazas ocupadas/totales junto a la hora, «Cambiar a
+esta hora» en todas las demás clases del día cuando ya hay una
+reserva, e icono nuevo W neón. El cambio de hora funciona como lo
+hace la app: comprueba plazas libres en agenda fresca, borra la
+anterior, reserva la nueva enseguida y, si fallara, recupera la
+anterior al momento diciendo el estado verificado. Clase
+identificada por fecha, hora y actividad, no solo por el token que
+rota en cada carga. Mensajes en el idioma de Home Assistant.
+Instalación revisada en el README (solo inglés) y proyecto enviado
+al catálogo por defecto del Marketplace, pendiente de revisión.
+
 ## 0.2.0-beta.8 (2026-12-29)
 
 Beta: corrección del cambio de hora rechazado en real (beta.7):

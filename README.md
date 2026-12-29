@@ -1,22 +1,19 @@
 # WodBuster for Home Assistant
 
-**Version 0.2.0-beta.8** — beta (stable: 0.1.1). Sign-in, agenda,
-card, manual booking, cancelling and moving to another hour validated
-against a real account. Tapping an attendee photo shows it enlarged
-with their name (validated), with left/right arrows to move between
-the attendees of the same class plus the booked/total spots next to
-the class time. Once you are booked that day, every other class that day
-is a move to that time ("Move to this time"), whether WodBuster
-marks it "Cambiable" or "Inscribible"; with no booking that day
-the button is plain "Book". This beta fixes moving to another hour: WodBuster rejects booking
-a second class the same day, so a move now cancels the previous
-booking first (after checking the new class still has free spots
-on a fresh agenda), books the new class immediately, and
-re-books the previous one at once if the new booking fails,
-reporting the verified state either way.
-Automatic booking, the Sunday opening and
-the waiting list are implemented but not yet validated against a real
-Sunday opening.
+**Version 0.2.0** — stable. Sign-in, agenda, card, manual booking,
+cancelling and moving to another hour validated against a real
+account. Tapping an attendee photo shows it enlarged with their
+name, with left/right arrows to move between the attendees of the
+same class, plus the booked/total spots next to the class time.
+Once you are booked that day, every other class that day is a move
+to that time ("Move to this time"), whether WodBuster marks it
+"Cambiable" or "Inscribible"; with no booking that day the button
+is plain "Book". Moving cancels the previous booking first (after
+checking the new class still has free spots on a fresh agenda),
+books the new class immediately, and re-books the previous one at
+once if the new booking fails, reporting the verified state either
+way. Automatic booking, the Sunday opening and the waiting list are
+implemented but not yet validated against a real Sunday opening.
 
 Unofficial Home Assistant integration and card for WodBuster gyms. It uses
 your own member account and the same web endpoints as the WodBuster app,
@@ -72,7 +69,7 @@ never written to the Recorder. You can hide them in the options.
 ## Install
 
 WodBuster is **not in the Marketplace default catalogue yet** — it is
-being prepared for submission — so today it installs as a custom
+submitted and awaiting review — so today it installs as a custom
 repository:
 
 1. In Home Assistant, open the **Marketplace** (HACS) from the sidebar.
