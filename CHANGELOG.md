@@ -5,6 +5,20 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.3.0-beta.3 (2026-12-29)
+
+Beta: corrección del panel de prerreserva tras probarlo Iván. El
+combo de horas se cerraba al abrirlo porque cada actualización de
+estado re-renderizaba la tarjeta entera y reconstruía el DOM con
+el desplegable nativo abierto; mientras el panel está abierto ya
+no se re-renderiza, y la agenda se refresca al guardar o cancelar.
+En «Por días» cada día lleva ahora marca explícita de prerreservar
+o no, además de su hora: día sin marcar no prerreserva, su hora
+queda deshabilitada pero visible y se conserva para cuando se
+vuelva a marcar. Migración: días con hora vienen marcados y los
+apagados sin marcar. Resumen y automática respetan las marcas.
+Textos ES/EN.
+
 ## 0.3.0-beta.2 (2026-12-29)
 
 Beta: la prerreserva se configura en la tarjeta, como pidió Iván

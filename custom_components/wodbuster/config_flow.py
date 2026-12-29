@@ -133,7 +133,11 @@ class WodBusterOptionsFlow(config_entries.OptionsFlow):
                     errors[f"auto_day_{key}"] = "invalid_time"
                 day_times[key] = raw[:5] if parse_time(raw) else ""
             if not errors:
-                data = {**options, **user_input, "auto_day_times": day_times}
+                # Options keep empty = off; the marks follow the
+                # days with a time, as the card derives them.
+                data = {**options, **user_input, "auto_day_times": day_times,
+                        "auto_day_enabled": [key for key in WEEKDAY_KEYS
+                                             if day_times[key]]}
                 return self.async_create_entry(title="", data=data)
             options = {**options, **user_input, "auto_day_times": day_times}
         per_day = migrated_day_times(options)

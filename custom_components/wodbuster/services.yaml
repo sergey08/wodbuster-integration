@@ -173,10 +173,27 @@ set_auto_booking:
     auto_day_times:
       name: Time per day
       description: >-
-        Map of weekday (mon to sun) to HH:MM in per-day mode.
-        Empty value means that day is off.
+        Map of weekday (mon to sun) to HH:MM in per-day mode. A day
+        not listed in auto_day_enabled keeps its time stored but
+        does not pre-book.
       selector:
         object:
+    auto_day_enabled:
+      name: Marked days
+      description: >-
+        Weekdays marked for pre-booking in per-day mode (mon to
+        sun). Unmarked days are skipped and keep their time.
+      selector:
+        select:
+          multiple: true
+          options:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
     sunday_mode:
       name: Sunday check
       description: auto polls Sunday afternoon until the new week opens, fixed checks at sunday_time.

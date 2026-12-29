@@ -1437,3 +1437,74 @@ class CardAutoConfigTest(unittest.TestCase):
         # The old "edit in the options" hint is gone.
         self.assertNotIn("Se edita en las opciones", card)
         self.assertNotIn("Edit it in the integration options", card)
+
+
+class Beta030Beta3Test(unittest.TestCase):
+    """Combo closing on open + explicit mark per day."""
+
+    def test_unmarked_day_keeps_hour_but_never_books(self):
+        patch = auto.validate_auto_config({
+            "auto_mode": "per_day",
+            "auto_day_times": {"mon": "14:15", "tue": "18:30",
+                               "wed": "14:15"},
+            "auto_day_enabled": ["mon", "wed"],
+            "sunday_mode": "auto",
+        }, CardAutoConfigTest.CURRENT)
+        # Tuesday keeps its hour stored for when it is marked again.
+        self.assertEqual(patch["auto_day_times"]["tue"], "18:30")
+        self.assertEqual(patch["auto_day_enabled"], ["mon", "wed"])
+        options = {**CardAutoConfigTest.CURRENT, **patch,
+                   "auto_enabled": True}
+        rule = auto.AutoRule.from_options(options)
+        self.assertEqual(auto.auto_summary(rule, "es"),
+                         "L 14:15 · X 14:15")
+        self.assertIsNone(rule.time_for(1))
+        now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)
+        agendas = {MONDAY + timedelta(days=i): agenda(
+            MONDAY + timedelta(days=i),
+            at="18:30:00" if i == 1 else "14:15:00",
+            class_id=60 + i) for i in range(7)}
+        actions = auto.decide(agendas, rule, set(), now)
+        self.assertEqual([a.gym_class.day.weekday() for a in actions],
+                         [0, 2])
+
+    def test_migration_marks_days_with_time(self):
+        options = {"auto_time": "14:15",
+                   "auto_weekdays": ["mon", "tue", "wed", "thu", "fri"]}
+        self.assertEqual(auto.migrated_day_enabled(options),
+                         ["mon", "tue", "wed", "thu", "fri"])
+        stored = {"auto_day_times": {"mon": "14:15", "sat": ""}}
+        self.assertEqual(auto.migrated_day_enabled(stored), ["mon"])
+        # No marks sent: derived from the days with a time.
+        patch = auto.validate_auto_config({
+            "auto_mode": "per_day",
+            "auto_day_times": {"mon": "14:15", "tue": ""},
+            "sunday_mode": "auto",
+        }, CardAutoConfigTest.CURRENT)
+        self.assertEqual(patch["auto_day_enabled"], ["mon"])
+        with self.assertRaises(ValueError):
+            auto.validate_auto_config({
+                "auto_mode": "per_day",
+                "auto_day_times": {"mon": "14:15"},
+                "auto_day_enabled": [],
+                "sunday_mode": "auto",
+            }, CardAutoConfigTest.CURRENT)
+
+    def test_card_panel_survives_hass_updates_and_marks_days(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        # Root cause: hass updates re-rendered the whole card and
+        # closed the native dropdown. While editing, no re-render.
+        self.assertIn("if (this._autoEdit) return;", card)
+        # Explicit mark per day, hour disabled but visible.
+        self.assertIn('type="checkbox" data-auto-day-enabled', card)
+        self.assertIn('marked ? "" : "disabled"', card)
+        self.assertIn("auto_day_enabled: draft.dayEnabled", card)
+        self.assertIn("auto_day_enabled", card)
+        for text in ("Marca los días que quieres prerreservar",
+                     "Mark the days to pre-book",
+                     "Prerreservar", "Pre-book"):
+            self.assertIn(text, card)
+        switch = (PKG / "switch.py").read_text(encoding="utf-8")
+        self.assertIn('"auto_day_enabled": migrated_day_enabled(options)',
+                      switch)

@@ -39,6 +39,20 @@ def migrated_day_times(options):
             for key in WEEKDAY_KEYS}
 
 
+def migrated_day_enabled(options):
+    """Days marked for pre-booking in per-day mode.
+
+    Stored explicitly since the card got a mark per day, so an
+    unmarked day keeps its hour for when it is marked again.
+    Older entries derive the marks from the days with a time.
+    """
+    stored = options.get("auto_day_enabled")
+    if isinstance(stored, (list, tuple)):
+        return [key for key in WEEKDAY_KEYS if key in stored]
+    times = migrated_day_times(options)
+    return [key for key in WEEKDAY_KEYS if times[key]]
+
+
 def _norm_time(raw):
     parsed = parse_time(raw)
     return parsed.strftime("%H:%M") if parsed else None
@@ -86,7 +100,15 @@ def validate_auto_config(data, current=None):
             if normalized is None:
                 raise ValueError("invalid_time")
             day_times[key] = normalized
-    if mode == "per_day" and not any(day_times.values()):
+    raw_enabled = data.get("auto_day_enabled")
+    if raw_enabled is None:
+        day_enabled = [key for key in WEEKDAY_KEYS if day_times[key]]
+    elif (not isinstance(raw_enabled, (list, tuple))
+            or any(day not in WEEKDAY_KEYS for day in raw_enabled)):
+        raise ValueError("invalid_weekdays")
+    else:
+        day_enabled = [key for key in WEEKDAY_KEYS if key in raw_enabled]
+    if mode == "per_day" and not any(day_times[key] for key in day_enabled):
         raise ValueError("no_days")
     sunday_mode = data.get("sunday_mode",
                            current.get("sunday_mode", "auto"))
@@ -101,6 +123,7 @@ def validate_auto_config(data, current=None):
         "auto_time": auto_time,
         "auto_weekdays": weekdays,
         "auto_day_times": day_times,
+        "auto_day_enabled": day_enabled,
         "sunday_mode": sunday_mode,
         "sunday_time": sunday_time,
     }
@@ -132,6 +155,7 @@ class AutoRule:
             WEEKDAY_KEYS.index(d) for d in raw_days if d in WEEKDAY_KEYS) or (0, 1, 2, 3, 4)
         activity = options.get("auto_activity") or None
         per_day = migrated_day_times(options)
+        marked = migrated_day_enabled(options)
         return cls(
             enabled=options.get("auto_enabled") is True,
             at=at,
@@ -139,7 +163,10 @@ class AutoRule:
             waitlist=options.get("auto_waitlist", True) is not False,
             activity=activity.strip() if isinstance(activity, str) and activity.strip() else None,
             mode="per_day" if options.get("auto_mode") == "per_day" else "fixed",
-            day_times=tuple(parse_time(per_day[key]) for key in WEEKDAY_KEYS),
+            # Unmarked days keep their stored hour in the options
+            # but never pre-book: the rule only sees marked days.
+            day_times=tuple(parse_time(per_day[key]) if key in marked else None
+                            for key in WEEKDAY_KEYS),
             sunday_mode="fixed" if options.get("sunday_mode") == "fixed" else "auto",
             sunday_time=parse_time(options.get("sunday_time"), time(18, 0)) or time(18, 0),
         )

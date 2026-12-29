@@ -34,7 +34,8 @@ const WB_I18N = {
     modeFixed: "Same time",
     modePerDay: "Per day",
     fixedTime: "Time",
-    perDayHint: "A time per day. Off means no pre-booking that day.",
+    perDayHint: "Mark the days to pre-book and pick a time for each. Unmarked days are skipped.",
+    bookDay: "Pre-book",
     dayOff: "Off",
     sundayCheck: "Sunday check",
     sundayAutoOpt: "Automatic",
@@ -93,7 +94,8 @@ const WB_I18N = {
     modeFixed: "Misma hora",
     modePerDay: "Por días",
     fixedTime: "Hora",
-    perDayHint: "Una hora por día. Apagado significa sin prerreserva ese día.",
+    perDayHint: "Marca los días que quieres prerreservar y elige su hora. Los días sin marcar se saltan.",
+    bookDay: "Prerreservar",
     dayOff: "Apagado",
     sundayCheck: "Revisión del domingo",
     sundayAutoOpt: "Automático",
@@ -217,6 +219,11 @@ class WodBusterCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    // While the pre-booking panel is open, state updates must not
+    // re-render: rebuilding the DOM closes the native time
+    // dropdown the moment it opens and drops focus. The agenda
+    // below refreshes again on save or cancel.
+    if (this._autoEdit) return;
     this._render();
   }
 
@@ -278,6 +285,7 @@ class WodBusterCard extends HTMLElement {
                  weekdays: state.attributes.auto_weekdays,
                  mode: state.attributes.auto_mode,
                  dayTimes: state.attributes.auto_day_times,
+                 dayEnabled: state.attributes.auto_day_enabled,
                  sundayMode: state.attributes.sunday_mode,
                  sundayTime: state.attributes.sunday_time,
                  summaryEs: state.attributes.auto_summary_es,
@@ -325,17 +333,23 @@ class WodBusterCard extends HTMLElement {
     const auto = this._autoSwitch();
     if (!auto) return;
     const keys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    const fixedTime = auto.time ? String(auto.time).slice(0, 5) : "14:15";
     const dayTimes = {};
     for (const key of keys) {
       const value = auto.dayTimes && auto.dayTimes[key];
-      dayTimes[key] = value ? String(value).slice(0, 5) : "";
+      // Unmarked days keep a visible hour, ready to mark again.
+      dayTimes[key] = value ? String(value).slice(0, 5) : fixedTime;
     }
+    const dayEnabled = Array.isArray(auto.dayEnabled)
+      ? keys.filter((key) => auto.dayEnabled.includes(key))
+      : keys.filter((key) => auto.dayTimes && auto.dayTimes[key]);
     this._autoEdit = {
       mode: auto.mode === "per_day" ? "per_day" : "fixed",
-      time: auto.time ? String(auto.time).slice(0, 5) : "14:15",
+      time: fixedTime,
       weekdays: Array.isArray(auto.weekdays) && auto.weekdays.length
         ? [...auto.weekdays] : ["mon", "tue", "wed", "thu", "fri"],
       dayTimes,
+      dayEnabled,
       sundayMode: auto.sundayMode === "fixed" ? "fixed" : "auto",
       sundayTime: auto.sundayTime
         ? String(auto.sundayTime).slice(0, 5) : "18:00",
@@ -363,6 +377,7 @@ class WodBusterCard extends HTMLElement {
         auto_time: draft.time,
         auto_weekdays: draft.weekdays,
         auto_day_times: draft.dayTimes,
+        auto_day_enabled: draft.dayEnabled,
         sunday_mode: draft.sundayMode,
         sunday_time: draft.sundayTime,
       }, undefined, true, true);
@@ -428,10 +443,19 @@ class WodBusterCard extends HTMLElement {
       </div>`;
     const perDayHtml = `
       <div class="auto-hint">${t.perDayHint}</div>
-      ${keys.map((key, i) => `
-      <label class="auto-field"><span>${dayName(i)}</span>
-        <select data-auto-day="${key}">${timeOptions(draft.dayTimes[key], true)}</select>
-      </label>`).join("")}`;
+      ${keys.map((key, i) => {
+        const marked = draft.dayEnabled.includes(key);
+        return `
+      <div class="auto-field auto-day-row ${marked ? "" : "unmarked"}">
+        <label class="auto-day-mark">
+          <input type="checkbox" data-auto-day-enabled="${key}"
+            ${marked ? "checked" : ""} aria-label="${t.bookDay}: ${dayName(i)}">
+          <span>${dayName(i)}</span>
+        </label>
+        <select data-auto-day="${key}" ${marked ? "" : "disabled"}
+          aria-label="${dayName(i)}">${timeOptions(draft.dayTimes[key], false)}</select>
+      </div>`;
+      }).join("")}`;
     const saving = this._busy.has("auto-save");
     return `
     <div class="auto-panel">
@@ -659,6 +683,8 @@ class WodBusterCard extends HTMLElement {
         if (auto.mode === "per_day" && auto.dayTimes && selected.date) {
           const keys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
           const key = keys[new Date(selected.date + "T12:00:00").getDay()];
+          if (Array.isArray(auto.dayEnabled)
+              && !auto.dayEnabled.includes(key)) return null;
           const value = auto.dayTimes[key];
           return value ? String(value).slice(0, 5) : null;
         }
@@ -743,6 +769,12 @@ class WodBusterCard extends HTMLElement {
           border: 1px solid var(--divider-color);
           background: var(--card-background-color);
           color: var(--primary-text-color); font: inherit; }
+        .auto-day-mark { display: flex; align-items: center; gap: 8px;
+                         cursor: pointer; text-transform: capitalize; }
+        .auto-day-mark input[type="checkbox"] { width: 20px; height: 20px;
+                         accent-color: var(--primary-color); cursor: pointer; }
+        .auto-day-row.unmarked { opacity: .55; }
+        .auto-field select:disabled { cursor: not-allowed; }
         .auto-section { font-weight: 700; color: var(--primary-text-color);
                         margin-top: 4px; }
         .auto-error { color: var(--error-color, #db4437); font-weight: 600; }
@@ -850,6 +882,17 @@ class WodBusterCard extends HTMLElement {
         draft.weekdays = draft.weekdays.includes(key)
           ? draft.weekdays.filter((day) => day !== key)
           : [...draft.weekdays, key];
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-auto-day-enabled]").forEach((el) => {
+      el.addEventListener("change", () => {
+        const draft = this._autoEdit;
+        if (!draft) return;
+        const key = el.dataset.autoDayEnabled;
+        draft.dayEnabled = el.checked
+          ? [...draft.dayEnabled, key]
+          : draft.dayEnabled.filter((day) => day !== key);
         this._render();
       });
     });

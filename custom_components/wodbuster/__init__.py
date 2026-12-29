@@ -99,6 +99,7 @@ AUTO_CONFIG_SCHEMA = vol.Schema({
     vol.Optional("auto_time"): cv.string,
     vol.Optional("auto_weekdays"): [cv.string],
     vol.Optional("auto_day_times"): {cv.string: cv.string},
+    vol.Optional("auto_day_enabled"): [cv.string],
     vol.Required("sunday_mode"): cv.string,
     vol.Optional("sunday_time"): cv.string,
     vol.Optional("entry_id"): cv.string,

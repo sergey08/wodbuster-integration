@@ -51,7 +51,8 @@ which can change without notice. Not affiliated with WodBuster.
   show no "+" and cannot be tapped, and the booking services reject
   classes that already started.
 - Automatic pre-booking in two modes: the same time on the weekdays
-  you mark, or a different time per day (a day left empty is off), as
+  you mark, or a different time per day, marking which days pre-book
+  (unmarked days are skipped and keep their time), as
   soon as the gym publishes the week. The Sunday opening is caught
   automatically during Sunday afternoon, or checked at a fixed Sunday
   time you choose, retrying every 5 minutes for two hours and warning
@@ -138,8 +139,8 @@ automatic-booking switch entity, or Configure).
 Automatic booking is off by default. Turn it on from the card toggle,
 the switch entity or Configure. The pre-booking schedule is edited
 from the card: tap **Configure** beside the toggle and pick the mode
-(same time on marked weekdays, or a time per day with empty meaning
-off; your existing time and weekdays carry over) and the Sunday check
+(same time on marked weekdays, or a time per day with a mark per
+day for the days that pre-book; your existing time and weekdays carry over) and the Sunday check
 (automatic on Sunday afternoon, or a fixed Sunday time with retries
 and a warning if it fails). It saves to the integration options and
 applies live, so Configure shows the same values and can also edit
