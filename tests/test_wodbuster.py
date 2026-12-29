@@ -1508,3 +1508,130 @@ class Beta030Beta3Test(unittest.TestCase):
         switch = (PKG / "switch.py").read_text(encoding="utf-8")
         self.assertIn('"auto_day_enabled": migrated_day_enabled(options)',
                       switch)
+
+
+class AccountSelectorTest(unittest.TestCase):
+    """Several users: card picks one account, never mixes agendas."""
+
+    STATES = {
+        "sensor.a_lunes": {"attributes": {
+            "wodbuster_day": True, "account_id": "entry-a",
+            "account_label": "Adse Academy · i***@example.com (7540)",
+            "gym_name": "Adse Academy", "date": "2026-12-28"}},
+        "switch.a_auto": {"attributes": {
+            "wodbuster_auto_switch": True, "account_id": "entry-a"}},
+        "sensor.b_lunes": {"attributes": {
+            "wodbuster_day": True, "account_id": "entry-b",
+            "account_label": "Adse Academy · i***@example.com (24c3)",
+            "gym_name": "Adse Academy", "date": "2026-12-28"}},
+        "sensor.b_plan": {"attributes": {
+            "wodbuster_plan": True, "account_id": "entry-b"}},
+        "sensor.other": {"attributes": {"wodbuster_day": False}},
+    }
+
+    def _resolve(self, states, config):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        start = card.index("function wbAccounts")
+        end = card.index("function wbLang")
+        script = card[start:end] + f"""
+const accounts = wbAccounts({json.dumps(states)});
+const resolved = wbResolveAccount(accounts, {json.dumps(config)});
+console.log(JSON.stringify({{accounts: accounts.map(
+  (a) => [a.id, a.label, a.entityIds]),
+  status: resolved.status,
+  id: resolved.account ? resolved.account.id : null}}));
+"""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        out = subprocess.run([node, "-e", script], capture_output=True,
+                             text=True, check=True)
+        return json.loads(out.stdout)
+
+    def test_two_accounts_grouped_by_entry(self):
+        result = self._resolve(self.STATES, {"account": "entry-b"})
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["id"], "entry-b")
+        self.assertEqual(len(result["accounts"]), 2)
+        labels = [a[1] for a in result["accounts"]]
+        self.assertEqual(len(set(labels)), 2)  # same gym, told apart
+
+    def test_several_accounts_without_pick_is_ambiguous(self):
+        result = self._resolve(self.STATES, {})
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertIsNone(result["id"])
+
+    def test_single_account_needs_no_pick(self):
+        states = {k: v for k, v in self.STATES.items()
+                  if "entry-b" not in json.dumps(v)}
+        result = self._resolve(states, {})
+        self.assertEqual((result["status"], result["id"]),
+                         ("ok", "entry-a"))
+
+    def test_legacy_entities_filter_still_picks_its_account(self):
+        result = self._resolve(
+            self.STATES, {"entities": ["sensor.b_lunes"]})
+        self.assertEqual((result["status"], result["id"]),
+                         ("ok", "entry-b"))
+        both = self._resolve(
+            self.STATES,
+            {"entities": ["sensor.a_lunes", "sensor.b_lunes"]})
+        self.assertEqual(both["status"], "ambiguous")
+
+    def test_picked_account_not_loaded_is_missing_not_swapped(self):
+        result = self._resolve(self.STATES, {"account": "entry-gone"})
+        self.assertEqual(result["status"], "missing")
+
+    def test_legacy_entities_without_account_id_are_one_account(self):
+        states = {"sensor.lunes": {"attributes": {
+            "wodbuster_day": True, "gym_name": "Adse Academy"}}}
+        result = self._resolve(states, {})
+        self.assertEqual(result["status"], "ok")
+
+    def test_masked_label_hides_email_and_distinguishes_users(self):
+        one = const.masked_account_label(
+            "ivan@example.com", "Adse Academy")
+        two = const.masked_account_label(
+            "ines@example.com", "Adse Academy")
+        self.assertNotIn("ivan@", one)
+        self.assertNotIn("ines@", two)
+        self.assertNotEqual(one, two)
+        self.assertTrue(one.startswith("Adse Academy · i***@example.com"))
+
+    def test_card_filters_and_services_use_picked_entry(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        # Agenda, toggle and plan all filter by the resolved entry.
+        self.assertEqual(
+            card.count('(attrs.account_id || "") !== accountId'), 1)
+        self.assertEqual(
+            card.count('(state.attributes.account_id || "")'
+                       ' === resolved.account.id'), 1)
+        self.assertEqual(
+            card.count('(attrs.account_id || "")'
+                       ' === resolved.account.id'), 1)
+        # Booking and pre-booking services carry the entry.
+        self.assertEqual(card.count("entry_id: resolved.account.id"), 2)
+        # Ambiguous cards ask for a pick instead of mixing.
+        self.assertIn('resolved.status === "ambiguous"', card)
+        self.assertIn("chooseAccount", card)
+
+    def test_editor_is_fully_graphical(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        editor = card[card.index("class WodBusterCardEditor"):]
+        for field in ('id="account"', 'id="title"', 'id="attendees"',
+                      'id="auto"', "editorAccount", "editorTitle",
+                      "editorShowAttendees", "editorShowAuto",
+                      "editorAccountHint", "editorTitleHint",
+                      "editorShowAttendeesHint", "editorShowAutoHint"):
+            self.assertIn(field, editor)
+        # Picking an account replaces a legacy entities filter;
+        # unknown stored keys survive an edit.
+        self.assertIn("entities: undefined", editor)
+        self.assertIn("{ ...this._config, ...patch }", editor)
+        for text in ("Cuenta y gimnasio", "Account and gym",
+                     "Ver fotos y nombres de los apuntados",
+                     "Show attendee photos and names"):
+            self.assertIn(text, card)

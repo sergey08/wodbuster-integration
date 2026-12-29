@@ -42,6 +42,7 @@ class AutoBookingSwitch(WodBusterEntity, SwitchEntity):
         return {
             # The card finds its toggle by this marker, not by entity id.
             "wodbuster_auto_switch": True,
+            **self.account_attrs,
             "auto_time": options.get(OPT_AUTO_TIME, DEFAULT_AUTO_TIME),
             "auto_weekdays": options.get(
                 OPT_AUTO_WEEKDAYS, DEFAULT_AUTO_WEEKDAYS),

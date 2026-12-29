@@ -1,5 +1,7 @@
 """Constants for the WodBuster integration."""
 
+import hashlib
+
 DOMAIN = "wodbuster"
 CARD_URL = "/wodbuster/wodbuster-card.js"
 PLATFORMS = ["sensor", "binary_sensor", "calendar", "switch"]
@@ -43,3 +45,20 @@ KNOWN_STATES = frozenset({
     "", STATE_BOOKABLE, STATE_BOOKED, STATE_FULL, STATE_FINISHED,
     STATE_CHANGEABLE,
 })
+
+
+def masked_account_label(email, gym_name=None, box=None):
+    """Label that tells accounts apart without showing the email.
+
+    "Adse Academy · i***@example.com (a1b2)": gym, first letter of
+    the mailbox, its domain and a short stable hash, so two users
+    of the same gym with similar mailboxes still differ. The full
+    address never reaches entity attributes or the card editor.
+    """
+    email = str(email or "").strip().casefold()
+    local, _, domain = email.partition("@")
+    gym = gym_name or box or "WodBuster"
+    if not local or not domain:
+        return gym
+    digest = hashlib.sha256(email.encode()).hexdigest()[:4]
+    return f"{gym} · {local[0]}***@{domain} ({digest})"

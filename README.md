@@ -111,15 +111,20 @@ reported as such. Google and Microsoft sign-in are not supported.
 
 The card is bundled and its resource is registered automatically when
 the integration loads, so there is nothing to add in Lovelace resources.
-Add it from the dashboard editor (it appears as **WodBuster** in the card
-picker), or with this YAML, ready to paste:
+Add it from the dashboard editor: it appears as **WodBuster** in the
+card picker, and everything is set in its visual editor, no YAML to
+touch. The editor has four clearly labelled options:
 
-```yaml
-type: custom:wodbuster-card
-# title: My gym  # optional; defaults to your gym's name
-show_attendees: true
-show_auto_toggle: true
-```
+- **Account and gym**: which WodBuster user the card shows. You can
+  add the integration several times, once per user and gym, and give
+  each person their own card; leave it on Automatic when there is a
+  single account. With several accounts and no pick, the card asks
+  you to choose instead of mixing agendas.
+- **Title**: leave empty to show the gym name.
+- **Show attendee photos and names**: off shows only free and taken
+  spots.
+- **Show automatic booking**: the toggle and Configure panel for
+  pre-booking from the card.
 
 The card opens on today, not Monday: on Sunday afternoon, when next
 week is already visible, it still opens on Sunday. If today is not in

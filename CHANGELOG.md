@@ -5,6 +5,27 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.4.0-beta.1 (2026-12-29)
+
+Beta: varias cuentas y editor gráfico completo. Iván preguntó si
+puede añadir integraciones de diferentes usuarios y aceptó el
+selector en la tarjeta, aclarando que el editor era muy sencillo
+y que siempre sea gráfico, sin llegar a tocar el YAML. La
+integración ya permitía varias entradas, una por usuario y
+gimnasio; ahora cada entidad lleva la identidad estable de su
+cuenta y una etiqueta que distingue usuarios del mismo gimnasio
+sin enseñar el correo. El editor visual de la tarjeta tiene
+selector de cuenta y gimnasio, título personalizado, mostrar
+apuntados sí/no y mostrar la reserva automática sí/no, cada
+opción con su explicación, en español e inglés. La tarjeta usa
+solo la agenda, el plan, el interruptor y el panel de
+prerreserva de la cuenta elegida, y sus servicios van siempre
+contra esa entrada. Con una sola cuenta no hay que elegir nada;
+con varias y sin elección, la tarjeta pide elegir en el editor
+en vez de mezclar agendas. Las tarjetas actuales sin selector y
+con filtro de entidades manual siguen funcionando. README solo
+en inglés enseñando la vía gráfica, sin YAML para el uso normal.
+
 ## 0.3.0 (2026-12-29)
 
 Estable, validada en real por Iván («Pinta bien. Libera»).

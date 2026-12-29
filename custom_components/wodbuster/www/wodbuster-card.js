@@ -23,9 +23,17 @@ const WB_I18N = {
     confirmLate: "Late cancellation: the class counts as attended and uses a credit. Cancel anyway?",
     today: "Today",
     attendees: "Signed up",
+    editorAccount: "Account and gym",
+    editorAccountAuto: "Automatic (only one account)",
+    editorAccountHint: "Pick which WodBuster user this card shows. With several accounts added, each card needs its own.",
     editorTitle: "Title",
-    editorShowAttendees: "Show attendee photos",
-    editorShowAuto: "Show automatic booking toggle",
+    editorTitleHint: "Leave empty to show the gym name.",
+    editorShowAttendees: "Show attendee photos and names",
+    editorShowAttendeesHint: "Off: only free and taken spots, without who is signed up.",
+    editorShowAuto: "Show automatic booking",
+    editorShowAutoHint: "The toggle and Configure panel for pre-booking from this card.",
+    chooseAccount: "Several WodBuster accounts are added. Edit this card and pick the account and gym it should show; agendas are never mixed.",
+    accountMissing: "The account picked for this card is not loaded. Edit the card and pick an account, or check the integration.",
     autoBooking: "Automatic booking",
     autoHint: "Off: book by hand from this card. On: pre-books your schedule when the week opens. Tap Configure to change it here.",
     sundayAuto: "Sunday: automatic",
@@ -83,9 +91,17 @@ const WB_I18N = {
     confirmLate: "Cancelación tardía: la clase cuenta como asistida y gasta un crédito. ¿Borrar igualmente?",
     today: "Hoy",
     attendees: "Apuntados",
+    editorAccount: "Cuenta y gimnasio",
+    editorAccountAuto: "Automático (una sola cuenta)",
+    editorAccountHint: "Elige qué usuario de WodBuster enseña esta tarjeta. Con varias cuentas añadidas, cada tarjeta necesita la suya.",
     editorTitle: "Título",
-    editorShowAttendees: "Ver fotos de los apuntados",
-    editorShowAuto: "Ver el interruptor de reserva automática",
+    editorTitleHint: "Déjalo vacío para enseñar el nombre del gimnasio.",
+    editorShowAttendees: "Ver fotos y nombres de los apuntados",
+    editorShowAttendeesHint: "Apagado: solo huecos libres y ocupados, sin quién está apuntado.",
+    editorShowAuto: "Ver la reserva automática",
+    editorShowAutoHint: "El interruptor y el panel Configurar para prerreservar desde esta tarjeta.",
+    chooseAccount: "Hay varias cuentas de WodBuster añadidas. Edita esta tarjeta y elige la cuenta y el gimnasio que debe enseñar; las agendas nunca se mezclan.",
+    accountMissing: "La cuenta elegida para esta tarjeta no está cargada. Edita la tarjeta y elige una cuenta, o revisa la integración.",
     autoBooking: "Reserva automática",
     autoHint: "Apagada: te apuntas a mano desde esta tarjeta. Encendida: prerreserva tu horario al abrir la semana. Toca Configurar para cambiarlo aquí.",
     sundayAuto: "Domingo: automático",
@@ -158,6 +174,61 @@ function wbDefaultTime(classes, isToday, nowTime, autoTime) {
   if (autoTime && classes.some((c) => c.time === autoTime)) return autoTime;
   const upcoming = classes.find((c) => c.state !== "Finalizada");
   return (upcoming || classes[0]).time;
+}
+
+// Accounts present in the states: one per config entry, grouped
+// by the stable account_id the integration stamps on its agenda,
+// plan and auto-booking entities. Entities from an older version
+// without account_id count as one legacy account, so a card from
+// before the selector keeps working untouched.
+function wbAccounts(states) {
+  const accounts = new Map();
+  for (const [entityId, state] of Object.entries(states || {})) {
+    const attrs = (state && state.attributes) || {};
+    if (!attrs.wodbuster_day && !attrs.wodbuster_plan
+        && !attrs.wodbuster_auto_switch) continue;
+    const id = attrs.account_id || "";
+    if (!accounts.has(id)) {
+      accounts.set(id, {
+        id,
+        label: attrs.account_label || attrs.gym_name || attrs.box
+          || "WodBuster",
+        gymName: attrs.gym_name || null,
+        entityIds: [],
+      });
+    }
+    const account = accounts.get(id);
+    account.entityIds.push(entityId);
+    if (attrs.account_label) account.label = attrs.account_label;
+    if (attrs.gym_name) account.gymName = attrs.gym_name;
+  }
+  return [...accounts.values()]
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// Which account a card shows. The editor's pick wins; a legacy
+// entities: filter that names entities of exactly one account
+// keeps meaning that account; a single account needs no pick.
+// Several accounts and no pick is ambiguous: the card asks for a
+// pick instead of mixing agendas. A pick that is not loaded is
+// missing, never silently swapped for another user.
+function wbResolveAccount(accounts, config) {
+  const cfg = config || {};
+  if (cfg.account) {
+    const picked = accounts.find((a) => a.id === cfg.account);
+    return picked
+      ? { status: "ok", account: picked }
+      : { status: "missing", account: null };
+  }
+  if (Array.isArray(cfg.entities) && cfg.entities.length) {
+    const named = accounts.filter((a) =>
+      a.entityIds.some((id) => cfg.entities.includes(id)));
+    if (named.length === 1) return { status: "ok", account: named[0] };
+    if (named.length > 1) return { status: "ambiguous", account: null };
+  }
+  if (accounts.length === 1) return { status: "ok", account: accounts[0] };
+  if (!accounts.length) return { status: "none", account: null };
+  return { status: "ambiguous", account: null };
 }
 
 function wbLang(hass) {
@@ -243,13 +314,24 @@ class WodBusterCard extends HTMLElement {
     return WB_I18N[wbLang(this._hass)];
   }
 
+  _account() {
+    if (!this._hass) return { status: "none", account: null, accounts: [] };
+    const accounts = wbAccounts(this._hass.states);
+    return { ...wbResolveAccount(accounts, this._config), accounts };
+  }
+
   _days() {
     if (!this._hass) return [];
+    const resolved = this._account();
+    if (resolved.status !== "ok") return [];
+    const accountId = resolved.account.id;
     const days = [];
     for (const [entityId, state] of Object.entries(this._hass.states)) {
       const attrs = state.attributes || {};
       if (!attrs.wodbuster_day || !attrs.date) continue;
-      if (this._config.entities && !this._config.entities.includes(entityId)) continue;
+      if ((attrs.account_id || "") !== accountId) continue;
+      if (!this._config.account && this._config.entities
+          && !this._config.entities.includes(entityId)) continue;
       days.push({
         entityId,
         date: attrs.date,
@@ -278,8 +360,11 @@ class WodBusterCard extends HTMLElement {
 
   _autoSwitch() {
     if (!this._hass) return null;
+    const resolved = this._account();
+    if (resolved.status !== "ok") return null;
     for (const [entityId, state] of Object.entries(this._hass.states)) {
-      if (state.attributes && state.attributes.wodbuster_auto_switch) {
+      if (state.attributes && state.attributes.wodbuster_auto_switch
+          && (state.attributes.account_id || "") === resolved.account.id) {
         return { entityId, on: state.state === "on",
                  time: state.attributes.auto_time,
                  weekdays: state.attributes.auto_weekdays,
@@ -297,9 +382,12 @@ class WodBusterCard extends HTMLElement {
 
   _plan() {
     if (!this._hass) return null;
+    const resolved = this._account();
+    if (resolved.status !== "ok") return null;
     for (const state of Object.values(this._hass.states)) {
       const attrs = state.attributes || {};
-      if (attrs.wodbuster_plan) return attrs;
+      if (attrs.wodbuster_plan
+          && (attrs.account_id || "") === resolved.account.id) return attrs;
     }
     return null;
   }
@@ -372,7 +460,10 @@ class WodBusterCard extends HTMLElement {
     this._autoError = "";
     this._render();
     try {
+      const resolved = this._account();
       await this._hass.callService("wodbuster", "set_auto_booking", {
+        ...(resolved.status === "ok" && resolved.account.id
+          ? { entry_id: resolved.account.id } : {}),
         auto_mode: draft.mode,
         auto_time: draft.time,
         auto_weekdays: draft.weekdays,
@@ -490,7 +581,10 @@ class WodBusterCard extends HTMLElement {
     this._busy.add(key);
     this._render();
     try {
+      const resolved = this._account();
       const response = await this._hass.callService("wodbuster", service, {
+        ...(resolved.status === "ok" && resolved.account.id
+          ? { entry_id: resolved.account.id } : {}),
         class_id: gymClass.id,
         date: gymClass.date,
         // Stable identity: the class id token rotates on every
@@ -666,7 +760,14 @@ class WodBusterCard extends HTMLElement {
     }
     let body = "";
     let hourTabs = "";
-    if (!days.length) {
+    const resolved = this._account();
+    if (resolved.status === "ambiguous" || resolved.status === "missing") {
+      body = `<div class="empty">${resolved.status === "ambiguous"
+        ? t.chooseAccount : t.accountMissing}</div>`
+        + (resolved.accounts.length
+          ? `<div class="empty">${resolved.accounts
+              .map((a) => this._esc(a.label)).join("<br>")}</div>` : "");
+    } else if (!days.length) {
       body = `<div class="empty">${t.noAgenda}</div>`;
     } else if (!selected || !selected.published) {
       body = `<div class="empty">${t.notPublished}</div>`;
@@ -1047,11 +1148,16 @@ class WodBusterCard extends HTMLElement {
   }
 }
 
+// Visual editor: everything the card supports is set here, with
+// clear labels, so nobody has to touch YAML. Unknown stored keys
+// are preserved; picking an account drops a legacy entities:
+// filter, which the account pick replaces.
 class WodBusterCardEditor extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._config = {};
+    this._accountsSignature = null;
   }
 
   setConfig(config) {
@@ -1061,48 +1167,96 @@ class WodBusterCardEditor extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    this._render();
+    // Re-render only when the account list changes, so typing a
+    // title is never clobbered by a state refresh.
+    const signature = wbAccounts(hass.states)
+      .map((a) => `${a.id}:${a.label}`).join("|");
+    if (signature !== this._accountsSignature) {
+      this._accountsSignature = signature;
+      this._render();
+    }
   }
 
   _changed(patch) {
     this._config = { ...this._config, ...patch };
+    for (const key of Object.keys(this._config)) {
+      if (this._config[key] === undefined) delete this._config[key];
+    }
     this.dispatchEvent(new CustomEvent("config-changed", {
       detail: { config: this._config }, bubbles: true, composed: true,
     }));
   }
 
+  _esc(text) {
+    return String(text == null ? "" : text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
   _render() {
+    if (!this.shadowRoot) return;
     const t = WB_I18N[wbLang(this._hass)];
+    const accounts = this._hass ? wbAccounts(this._hass.states) : [];
+    const picked = this._config.account || "";
+    const accountOptions = [
+      `<option value="" ${picked ? "" : "selected"}>${t.editorAccountAuto}</option>`,
+      ...accounts.map((a) =>
+        `<option value="${this._esc(a.id)}" ${a.id === picked ? "selected" : ""}>${this._esc(a.label)}</option>`),
+    ].join("");
     this.shadowRoot.innerHTML = `
       <style>
-        .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+        .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
         label { color: var(--primary-text-color); font-weight: 600; }
-        input[type="text"] { padding: 8px; border-radius: 8px;
+        .hint { color: var(--secondary-text-color); font-size: .85em; }
+        input[type="text"], select { padding: 8px; border-radius: 8px;
           border: 1px solid var(--divider-color);
-          background: var(--card-background-color); color: var(--primary-text-color); }
-        .check { flex-direction: row; align-items: center; gap: 8px; }
+          background: var(--card-background-color);
+          color: var(--primary-text-color); font: inherit; }
+        .check { flex-direction: row; align-items: flex-start; gap: 8px; }
+        .check input { width: 20px; height: 20px; margin-top: 2px;
+          accent-color: var(--primary-color); cursor: pointer; }
+        .check .texts { display: flex; flex-direction: column; gap: 2px; }
       </style>
       <div class="row">
+        <label for="account">${t.editorAccount}</label>
+        <select id="account">${accountOptions}</select>
+        <span class="hint">${t.editorAccountHint}</span>
+      </div>
+      <div class="row">
         <label for="title">${t.editorTitle}</label>
-        <input id="title" type="text" value="${(this._config.title || "").replace(/"/g, "&quot;")}">
+        <input id="title" type="text" value="${this._esc(this._config.title || "")}">
+        <span class="hint">${t.editorTitleHint}</span>
       </div>
       <div class="row check">
         <input id="attendees" type="checkbox" ${this._config.show_attendees !== false ? "checked" : ""}>
-        <label for="attendees">${t.editorShowAttendees}</label>
+        <span class="texts"><label for="attendees">${t.editorShowAttendees}</label>
+        <span class="hint">${t.editorShowAttendeesHint}</span></span>
       </div>
       <div class="row check">
         <input id="auto" type="checkbox" ${this._config.show_auto_toggle !== false ? "checked" : ""}>
-        <label for="auto">${t.editorShowAuto}</label>
+        <span class="texts"><label for="auto">${t.editorShowAuto}</label>
+        <span class="hint">${t.editorShowAutoHint}</span></span>
       </div>`;
-    this.shadowRoot.querySelector("#title").addEventListener("change", (ev) => {
-      this._changed({ title: ev.target.value || undefined });
-    });
-    this.shadowRoot.querySelector("#attendees").addEventListener("change", (ev) => {
-      this._changed({ show_attendees: ev.target.checked });
-    });
-    this.shadowRoot.querySelector("#auto").addEventListener("change", (ev) => {
-      this._changed({ show_auto_toggle: ev.target.checked });
-    });
+    this.shadowRoot.querySelector("#account")
+      .addEventListener("change", (ev) => {
+        if (ev.target.value) {
+          this._changed({ account: ev.target.value, entities: undefined });
+        } else {
+          this._changed({ account: undefined });
+        }
+      });
+    this.shadowRoot.querySelector("#title")
+      .addEventListener("change", (ev) => {
+        this._changed({ title: ev.target.value || undefined });
+      });
+    this.shadowRoot.querySelector("#attendees")
+      .addEventListener("change", (ev) => {
+        this._changed({ show_attendees: ev.target.checked });
+      });
+    this.shadowRoot.querySelector("#auto")
+      .addEventListener("change", (ev) => {
+        this._changed({ show_auto_toggle: ev.target.checked });
+      });
   }
 }
 

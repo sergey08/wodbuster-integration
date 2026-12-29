@@ -3,7 +3,7 @@
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import CONF_EMAIL, DOMAIN, masked_account_label
 
 
 class WodBusterEntity(CoordinatorEntity):
@@ -20,6 +20,23 @@ class WodBusterEntity(CoordinatorEntity):
             manufacturer="WodBuster",
             model="Member agenda",
         )
+
+    @property
+    def account_attrs(self):
+        """Stable account identity for the card's account selector.
+
+        The entry id survives restarts, so a card configured in the
+        visual editor keeps pointing at the same user and gym. The
+        label distinguishes users of one gym without the email.
+        """
+        entry = self.coordinator.entry
+        return {
+            "account_id": entry.entry_id,
+            "account_label": masked_account_label(
+                entry.data.get(CONF_EMAIL),
+                (self.coordinator.data or {}).get("gym_name"),
+                self.coordinator.api.box),
+        }
 
     @property
     def agendas(self):

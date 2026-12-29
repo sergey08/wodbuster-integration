@@ -60,6 +60,7 @@ class AgendaSensor(WodBusterEntity, SensorEntity):
         show = self.coordinator.entry.options.get("show_attendees", True) is not False
         return {
             "wodbuster_day": True,
+            **self.account_attrs,
             "gym_name": (self.coordinator.data or {}).get("gym_name"),
             "box": self.coordinator.api.box,
             "date": self._day.isoformat(),
@@ -156,6 +157,7 @@ class CreditsSensor(WodBusterEntity, SensorEntity):
         # no plan name and no next-payment date.
         return {
             "wodbuster_plan": True,
+            **self.account_attrs,
             "gym_name": (self.coordinator.data or {}).get("gym_name"),
             "box": self.coordinator.api.box,
             "plan_name": info.plan_name,
