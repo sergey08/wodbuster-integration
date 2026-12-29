@@ -5,6 +5,16 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.4.0 (2026-12-29)
+
+Estable: varias cuentas y editor gráfico completo, validada por
+Iván el 29-12-2026 («Liberamos») tras la beta.1. Selector de
+cuenta y gimnasio en el editor visual de la tarjeta, título,
+mostrar apuntados y mostrar reserva automática, todo gráfico sin
+tocar YAML. Cada tarjeta usa solo la agenda, el plan, el
+interruptor y el panel de prerreserva de su cuenta. README solo
+en inglés, notas solo en español, captura sin gente reutilizada.
+
 ## 0.4.0-beta.1 (2026-12-29)
 
 Beta: varias cuentas y editor gráfico completo. Iván preguntó si
