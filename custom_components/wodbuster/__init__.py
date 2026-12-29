@@ -20,6 +20,7 @@ from .api import WodBusterApi
 from .const import CARD_URL, CONF_BOX, CONF_EMAIL, CONF_PASSWORD, DOMAIN, PLATFORMS
 from .coordinator import WodBusterCoordinator
 from .errors import WodBusterError
+from .models import find_class
 from .move import MoveBlocked, MovePartial, book_replacing_same_day
 
 _LOGGER = logging.getLogger(__name__)
@@ -27,6 +28,11 @@ _LOGGER = logging.getLogger(__name__)
 SERVICE_SCHEMA = vol.Schema({
     vol.Required("class_id"): cv.string,
     vol.Required("date"): cv.date,
+    # Stable identity: the class_id token rotates on every agenda
+    # load, so after the pre-action refresh the class is located by
+    # time + activity when the token no longer matches.
+    vol.Optional("time"): cv.string,
+    vol.Optional("activity"): cv.string,
     vol.Optional("confirm", default=False): cv.boolean,
     vol.Optional("entry_id"): cv.string,
 })
@@ -83,14 +89,23 @@ def _coordinator(hass, entry_id=None):
     return coordinator
 
 
-def _find_class(coordinator, day, class_id):
+def _find_class(coordinator, day, class_id, start=None, activity=None):
     agendas = (coordinator.data or {}).get("agendas", {})
     agenda = agendas.get(day)
-    if agenda is not None:
-        for gym_class in agenda.classes:
-            if gym_class.id == str(class_id):
-                return gym_class
-    return None
+    if agenda is None:
+        return None
+    return find_class(agenda.classes, class_id, start, activity)
+
+
+def _not_found_message(hass, day, start, activity):
+    """Card-language error, never with the raw rotating token."""
+    when = f"{start} " if start else ""
+    if str(getattr(hass.config, "language", "") or "").startswith("es"):
+        return (f"No se encontró la clase de las {when}del "
+                f"{day.strftime('%d/%m')} al refrescar. "
+                "Vuelve a intentarlo")
+    return (f"The {when}class on {day.strftime('%d/%m')} was not "
+            "found after refreshing. Please try again")
 
 
 def _register_services(hass: HomeAssistant) -> None:
@@ -106,15 +121,29 @@ def _register_services(hass: HomeAssistant) -> None:
         # stale agenda (old ids, old booked state) is how a same-day
         # move used to fail intermittently.
         await coordinator.async_refresh()
-        gym_class = _find_class(coordinator, day, call.data["class_id"])
+        gym_class = _find_class(
+            coordinator, day, call.data["class_id"],
+            call.data.get("time"), call.data.get("activity"))
         if gym_class is None:
-            raise HomeAssistantError(
-                f"Class {call.data['class_id']} not found on {day.isoformat()}")
+            _LOGGER.warning(
+                "WodBuster %s: class not found after refresh "
+                "(%s %s %s)", action, day.isoformat(),
+                call.data.get("time") or "?",
+                call.data.get("activity") or "?")
+            raise HomeAssistantError(_not_found_message(
+                hass, day, call.data.get("time"),
+                call.data.get("activity")))
         now = datetime.now(ZoneInfo(hass.config.time_zone))
         if gym_class.is_past(now):
+            spanish = str(getattr(hass.config, "language", "")
+                          or "").startswith("es")
             raise HomeAssistantError(
-                f"Class {call.data['class_id']} on {day.isoformat()} "
-                "has already started or finished")
+                f"La clase de las {gym_class.start:%H:%M} del "
+                f"{day.strftime('%d/%m')} ya ha empezado o terminado"
+                if spanish else
+                f"The {gym_class.start:%H:%M} class on "
+                f"{day.strftime('%d/%m')} has already started "
+                "or finished")
         confirm = bool(call.data.get("confirm"))
         if action == "cancel" and gym_class.full and not confirm:
             raise HomeAssistantError(
@@ -141,10 +170,16 @@ def _register_services(hass: HomeAssistant) -> None:
             except WodBusterError as err:
                 await coordinator.async_request_refresh()
                 raise HomeAssistantError(str(err)) from err
-            await coordinator.async_clear_manual_cancel(day, gym_class.id)
+            await coordinator.async_clear_manual_cancel(gym_class)
+            # moved_from summaries carry the stable identity; the
+            # classes themselves are in the refreshed agenda.
+            agenda = (coordinator.data or {}).get("agendas", {}).get(day)
             for moved in result["moved_from"]:
-                await coordinator.async_record_manual_cancel(
-                    day, moved["class_id"])
+                previous = find_class(
+                    agenda.classes if agenda else (),
+                    None, moved["time"], moved["activity"])
+                if previous is not None:
+                    await coordinator.async_record_manual_cancel(previous)
             await coordinator.async_request_refresh()
             return result
         try:
@@ -162,7 +197,7 @@ def _register_services(hass: HomeAssistant) -> None:
                 "WodBuster rejected the request"
                 + (f": {reason}" if reason else ""))
         if action == "cancel":
-            await coordinator.async_record_manual_cancel(day, gym_class.id)
+            await coordinator.async_record_manual_cancel(gym_class)
         await coordinator.async_request_refresh()
         return None
 

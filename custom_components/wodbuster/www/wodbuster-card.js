@@ -275,6 +275,11 @@ class WodBusterCard extends HTMLElement {
       const response = await this._hass.callService("wodbuster", service, {
         class_id: gymClass.id,
         date: gymClass.date,
+        // Stable identity: the class id token rotates on every
+        // agenda load, so the service locates the class by
+        // time + activity after refreshing.
+        time: gymClass.time,
+        activity: gymClass.activity,
         ...(confirm ? { confirm: true } : {}),
       }, undefined, true, service === "book");
       const result = response && response.response;

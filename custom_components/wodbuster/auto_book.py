@@ -69,8 +69,15 @@ def poll_minutes(now, base_minutes):
     return max(5, int(base_minutes or 30))
 
 
-def cancelled_key(day, class_id):
-    return f"{day.isoformat()}:{class_id}"
+def cancelled_key(gym_class):
+    """Stable manual-cancellation key: date, time and activity.
+
+    Never the class Id: that token rotates on every agenda load,
+    which would let the automatic booking re-book a class the
+    member cancelled by hand.
+    """
+    day, start, activity = gym_class.stable_key
+    return f"{day}:{start}:{activity}"
 
 
 def decide(agendas, rule, manual_cancellations, now):
@@ -100,7 +107,7 @@ def decide(agendas, rule, manual_cancellations, now):
                 continue
             if datetime.combine(day, gym_class.start, tzinfo=now.tzinfo) <= now:
                 continue
-            if cancelled_key(day, gym_class.id) in manual_cancellations:
+            if cancelled_key(gym_class) in manual_cancellations:
                 continue
             if gym_class.state == STATE_BOOKABLE:
                 actions.append(AutoAction("book", gym_class))
@@ -131,7 +138,7 @@ def not_booked_targets(agendas, rule, manual_cancellations, now):
                 continue
             if datetime.combine(day, gym_class.start, tzinfo=now.tzinfo) <= now:
                 continue
-            if cancelled_key(day, gym_class.id) in manual_cancellations:
+            if cancelled_key(gym_class) in manual_cancellations:
                 continue
             targets.append(gym_class)
     return targets

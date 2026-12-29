@@ -45,6 +45,18 @@ cancel:
       required: true
       selector:
         date:
+    time:
+      name: Time
+      description: >-
+        Class start time (HH:MM). Stable identity with activity:
+        the class ID token rotates on every agenda load.
+      selector:
+        text:
+    activity:
+      name: Activity
+      description: Activity name, as shown in the agenda.
+      selector:
+        text:
     confirm:
       name: Confirm
       description: Confirm cancelling a full class or a late cancellation.
@@ -69,6 +81,18 @@ waitlist_join:
       required: true
       selector:
         date:
+    time:
+      name: Time
+      description: >-
+        Class start time (HH:MM). Stable identity with activity:
+        the class ID token rotates on every agenda load.
+      selector:
+        text:
+    activity:
+      name: Activity
+      description: Activity name, as shown in the agenda.
+      selector:
+        text:
     entry_id:
       name: Config entry
       selector:
@@ -87,6 +111,18 @@ waitlist_leave:
       required: true
       selector:
         date:
+    time:
+      name: Time
+      description: >-
+        Class start time (HH:MM). Stable identity with activity:
+        the class ID token rotates on every agenda load.
+      selector:
+        text:
+    activity:
+      name: Activity
+      description: Activity name, as shown in the agenda.
+      selector:
+        text:
     entry_id:
       name: Config entry
       selector:

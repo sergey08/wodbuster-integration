@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.2.0-beta.5** — beta (stable: 0.1.1). Sign-in, agenda,
+**Version 0.2.0-beta.6** — beta (stable: 0.1.1). Sign-in, agenda,
 card, manual booking, cancelling and moving to another hour validated
 against a real account. Tapping an attendee photo shows it enlarged
 with their name (validated), with left/right arrows to move between

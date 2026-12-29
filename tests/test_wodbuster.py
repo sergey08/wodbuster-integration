@@ -304,7 +304,8 @@ class AutoBookTest(unittest.TestCase):
         self.assertEqual([a.action for a in actions], ["waitlist_join"] * 5)
 
     def test_manual_cancellation_never_rebooked(self):
-        cancelled = {auto.cancelled_key(MONDAY, "10")}
+        cancelled = {auto.cancelled_key(
+            agenda(MONDAY, class_id=999).classes[0])}
         actions = auto.decide(self.agendas(), self.rule, cancelled, self.now)
         self.assertEqual(len(actions), 4)
         self.assertNotIn(MONDAY, [a.gym_class.day for a in actions])
@@ -326,7 +327,8 @@ class AutoBookTest(unittest.TestCase):
             self.rule, set(), monday_morning)
         self.assertEqual([c.day for c in targets],
                          [MONDAY, MONDAY + timedelta(days=1)])
-        cancelled = {auto.cancelled_key(MONDAY, "10")}
+        cancelled = {auto.cancelled_key(
+            agenda(MONDAY, class_id=999).classes[0])}
         targets = auto.not_booked_targets(
             self.agendas(state="Avisable", attendees=18),
             self.rule, cancelled, monday_morning)
@@ -472,7 +474,7 @@ class PastClassTest(unittest.TestCase):
     def test_service_rejects_past_classes(self):
         init = (PKG / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("gym_class.is_past(now)", init)
-        self.assertIn("has already started or finished", init)
+        self.assertIn("ya ha empezado o terminado", init)
 
 
 class CardDefaultDayTest(unittest.TestCase):
@@ -934,3 +936,82 @@ class ChangeableStateTest(unittest.TestCase):
             card)
         self.assertIn("const other = this._sameDayBooking(c);", card)
         self.assertIn("other ? t.moveTo : t.book", card)
+
+
+class RotatingIdTest(unittest.TestCase):
+    """Real failure 2026-12-29: the class Id is an opaque token
+    that rotates on every agenda load. The card sent the token it
+    had, the service refreshed first and then could not find the
+    class, showing the raw token. Stable identity (date + time +
+    activity) must locate it after any refresh."""
+
+    def _class(self, class_id, at, activity, state="Inscribible"):
+        hour, minute = (int(x) for x in at.split(":"))
+        return models.GymClass(
+            id=str(class_id), day=MONDAY, start=time(hour, minute),
+            activity=activity, capacity=18, state=state)
+
+    def test_find_class_falls_back_to_time_and_activity(self):
+        fresh = self._class("r1_newtoken", "14:15", "FULLBODY",
+                            state="Cambiable")
+        other = self._class("r1_other", "14:15", "PIERNA")
+        found = models.find_class(
+            (fresh, other), "r1_oldtoken", "14:15", "FULLBODY")
+        self.assertIs(found, fresh)
+        # Ambiguous time without activity never guesses.
+        self.assertIsNone(models.find_class(
+            (fresh, other), "r1_oldtoken", "14:15"))
+        # A single class at that time still matches.
+        self.assertIs(models.find_class(
+            (fresh,), "r1_oldtoken", "14:15"), fresh)
+        # Unknown class stays unknown.
+        self.assertIsNone(models.find_class(
+            (fresh,), "r1_oldtoken", "16:30", "FULLBODY"))
+
+    def test_move_cambiable_with_rotated_ids_on_reload(self):
+        target = self._class("r1_old_target", "14:15", "FULLBODY",
+                             state="Cambiable")
+        old = self._class("r1_old_booking", "11:15", "PIERNA",
+                          state="Borrable")
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(old, target))}
+        # After booking, the reload carries brand new tokens.
+        landed = self._class("r1_new_target", "14:15", "FULLBODY",
+                             state="Borrable")
+        still_old = self._class("r1_new_booking", "11:15", "PIERNA",
+                                state="Borrable")
+
+        async def reload_day(day):
+            return models.DayAgenda(day=day, classes=(still_old, landed))
+
+        fake = FakeApi({("book", "r1_old_target"): {"correct": True},
+                        ("cancel", "r1_new_booking"): {"correct": True}})
+        result = asyncio.run(move.book_replacing_same_day(
+            fake, agendas, target, confirm_cancel=True,
+            reload_day=reload_day))
+        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
+        # The cancel used the fresh token from the reload.
+        self.assertEqual(fake.calls[1][1], "r1_new_booking")
+        self.assertEqual(result["moved_from"][0]["time"], "11:15")
+        self.assertNotIn("class_id", result["booked"])
+
+    def test_manual_cancellation_survives_id_rotation(self):
+        rule = auto.AutoRule(enabled=True, at=time(14, 15),
+                             weekdays=(0,), waitlist=True)
+        now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)
+        cancelled_class = self._class("r1_before", "14:15", "TORSO",
+                                      state="Borrable")
+        fresh = self._class("r1_after", "14:15", "TORSO")
+        agendas = {MONDAY: models.DayAgenda(day=MONDAY, classes=(fresh,))}
+        cancelled = {auto.cancelled_key(cancelled_class)}
+        self.assertEqual(auto.decide(agendas, rule, cancelled, now), [])
+
+    def test_card_sends_stable_identity_and_errors_hide_token(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        self.assertIn("time: gymClass.time", card)
+        self.assertIn("activity: gymClass.activity", card)
+        init = (PKG / "__init__.py").read_text(encoding="utf-8")
+        self.assertNotIn("not found on {day", init)
+        self.assertIn("No se encontró la clase de las", init)
+        self.assertIn("was not ", init)

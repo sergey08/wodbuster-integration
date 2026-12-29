@@ -8,8 +8,8 @@ old one cancelled only after, so a failure never leaves the member
 without a booking. If the new class is full, nothing is touched and
 the caller can offer the waiting list while keeping the old booking.
 
-Every step is logged (action, date, time, class id, result; never
-personal data) and, when a ``reload_day`` callable is given, the
+Every step is logged (action, date, time, activity, result; never
+personal data and never the rotating class Id token) and, when a ``reload_day`` callable is given, the
 agenda is re-read after booking to verify the new booking really
 landed before the old one is cancelled, and again before retrying
 a failed cancellation so a retry never duplicates anything.
@@ -17,6 +17,8 @@ a failed cancellation so a retry never duplicates anything.
 
 import asyncio
 import logging
+
+from .models import find_class
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,27 +46,30 @@ def same_day_bookings(agendas, target, now=None):
         return []
     return [
         gym_class for gym_class in agenda.classes
-        if gym_class.is_booked and gym_class.id != target.id
+        if gym_class.is_booked
+        and gym_class.stable_key != target.stable_key
         and not (now is not None and gym_class.is_past(now))
     ]
 
 
 def _summary(gym_class):
     return {
-        "class_id": gym_class.id,
         "date": gym_class.day.isoformat(),
         "time": gym_class.start.strftime("%H:%M"),
         "activity": gym_class.activity,
     }
 
 
-def _find(agenda, class_id):
+def _find(agenda, reference):
+    """Fresh copy of ``reference`` in a reloaded agenda.
+
+    The Id token rotates on every load, so after a reload the class
+    is located by its stable identity (time + activity).
+    """
     if agenda is None:
         return None
-    for gym_class in agenda.classes:
-        if gym_class.id == str(class_id):
-            return gym_class
-    return None
+    return find_class(agenda.classes, reference.id,
+                      reference.start, reference.activity)
 
 
 async def _reload(reload_day, day):
@@ -91,9 +96,9 @@ async def book_replacing_same_day(api, agendas, target, *,
     """
     others = same_day_bookings(agendas, target, now)
     _LOGGER.debug(
-        "WodBuster move: book class %s on %s at %s (state %r), %d other "
+        "WodBuster move: book %s on %s at %s (state %r), %d other "
         "same-day booking(s) to cancel after",
-        target.id, target.day.isoformat(),
+        target.activity, target.day.isoformat(),
         target.start.strftime("%H:%M"), target.state, len(others))
     if target.is_booked:
         _LOGGER.debug("WodBuster move: already booked, nothing to do")
@@ -118,11 +123,11 @@ async def book_replacing_same_day(api, agendas, target, *,
     # (and one short wait + second reload) means do not cancel.
     agenda = await _reload(reload_day, target.day)
     if agenda is not None:
-        landed = _find(agenda, target.id)
+        landed = _find(agenda, target)
         if landed is None or not landed.is_booked:
             await asyncio.sleep(1)
             agenda = await _reload(reload_day, target.day)
-            landed = _find(agenda, target.id) if agenda else None
+            landed = _find(agenda, target) if agenda else None
         if agenda is not None and (landed is None or not landed.is_booked):
             raise MoveBlocked(
                 "WodBuster accepted the booking but it does not show "
@@ -132,7 +137,7 @@ async def book_replacing_same_day(api, agendas, target, *,
             # Fresh copies of the old bookings, with current ids/state.
             fresh = []
             for other in others:
-                current = _find(agenda, other.id)
+                current = _find(agenda, other)
                 if current is not None and current.is_booked:
                     fresh.append(current)
                 elif current is None:
@@ -141,7 +146,7 @@ async def book_replacing_same_day(api, agendas, target, *,
                     _LOGGER.debug(
                         "WodBuster move: previous booking %s at %s "
                         "already gone, nothing to cancel",
-                        other.id, other.start.strftime("%H:%M"))
+                        other.activity, other.start.strftime("%H:%M"))
             others = fresh
     result = {"booked": _summary(target), "moved_from": [],
               "cancel_failed": []}
@@ -154,8 +159,8 @@ async def book_replacing_same_day(api, agendas, target, *,
             except Exception as err:  # keep both, report the real state
                 error = type(err).__name__
                 _LOGGER.debug(
-                    "WodBuster move: cancel class %s at %s attempt %d "
-                    "raised %s", other.id,
+                    "WodBuster move: cancel %s at %s attempt %d "
+                    "raised %s", other.activity,
                     other.start.strftime("%H:%M"), attempt, error)
             else:
                 if cancel.get("correct"):
@@ -165,14 +170,14 @@ async def book_replacing_same_day(api, agendas, target, *,
                          or ("confirmation_required"
                              if cancel.get("needs_confirm") else "rejected"))
                 _LOGGER.debug(
-                    "WodBuster move: cancel class %s at %s attempt %d "
-                    "rejected: %s", other.id,
+                    "WodBuster move: cancel %s at %s attempt %d "
+                    "rejected: %s", other.activity,
                     other.start.strftime("%H:%M"), attempt, error)
             if attempt == 1:
                 # Re-read before retrying: if it is already gone,
                 # the first cancel landed despite the reply.
                 agenda = await _reload(reload_day, other.day)
-                current = _find(agenda, other.id) if agenda else None
+                current = _find(agenda, other) if agenda else None
                 if agenda is not None and (current is None
                                            or not current.is_booked):
                     error = None

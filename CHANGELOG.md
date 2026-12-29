@@ -5,6 +5,18 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.6 (2026-12-29)
+
+Beta: corrección del fallo real al cambiar de hora («Class …
+not found» con el token crudo). El identificador de clase de
+WodBuster rota en cada carga de agenda; la tarjeta ahora manda
+también fecha, hora y actividad, y el servicio localiza la clase
+por esa identidad estable tras refrescar. Igual en reserva,
+cancelación, lista de espera, movimiento y automática: las
+cancelaciones manuales se recuerdan por fecha+hora+actividad.
+Error de clase no encontrada en el idioma de Home Assistant y sin
+token. Tests de regresión con ID rotado entre tarjeta y refresco.
+
 ## 0.2.0-beta.5 (2026-12-29)
 
 Beta: aclaración confirmada por Iván —«si ya estoy apuntado a una,

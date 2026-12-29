@@ -62,13 +62,13 @@ class WodBusterCoordinator(DataUpdateCoordinator):
         await self._store.async_save(
             {"cancelled": sorted(self.manual_cancellations)})
 
-    async def async_record_manual_cancel(self, day, class_id):
-        self.manual_cancellations.add(cancelled_key(day, class_id))
+    async def async_record_manual_cancel(self, gym_class):
+        self.manual_cancellations.add(cancelled_key(gym_class))
         await self._async_save_store()
 
-    async def async_clear_manual_cancel(self, day, class_id):
-        if cancelled_key(day, class_id) in self.manual_cancellations:
-            self.manual_cancellations.discard(cancelled_key(day, class_id))
+    async def async_clear_manual_cancel(self, gym_class):
+        if cancelled_key(gym_class) in self.manual_cancellations:
+            self.manual_cancellations.discard(cancelled_key(gym_class))
             await self._async_save_store()
 
     async def _async_update_data(self):
@@ -132,7 +132,7 @@ class WodBusterCoordinator(DataUpdateCoordinator):
                             f"{gym_class.start.strftime('%H:%M')} — waiting list / "
                             "lista de espera",
                             title="WodBuster",
-                            notification_id=f"{DOMAIN}_waitlist_{gym_class.day}_{gym_class.id}",
+                            notification_id=f"{DOMAIN}_waitlist_{gym_class.day}_{gym_class.start:%H%M}",
                         )
             # Refresh once so entities show the new state.
             agendas = {}
@@ -152,7 +152,7 @@ class WodBusterCoordinator(DataUpdateCoordinator):
             return
         for gym_class in not_booked_targets(
                 data["agendas"], self.rule, self.manual_cancellations, now):
-            key = cancelled_key(gym_class.day, gym_class.id)
+            key = cancelled_key(gym_class)
             if key in self._warned:
                 continue
             self._warned.add(key)
@@ -162,5 +162,5 @@ class WodBusterCoordinator(DataUpdateCoordinator):
                 f"{gym_class.start.strftime('%H:%M')} — you are not booked / "
                 "no estás apuntado",
                 title="WodBuster",
-                notification_id=f"{DOMAIN}_not_booked_{gym_class.day}_{gym_class.id}",
+                notification_id=f"{DOMAIN}_not_booked_{gym_class.day}_{gym_class.start:%H%M}",
             )

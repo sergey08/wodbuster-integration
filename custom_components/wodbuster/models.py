@@ -75,6 +75,17 @@ class GymClass:
         return datetime.combine(self.day, self.start) <= local_now
 
     @property
+    def stable_key(self):
+        """Identity that survives agenda reloads.
+
+        WodBuster's class Id is an opaque token that rotates on
+        every agenda load, so nothing may key on it across loads:
+        date + start time + activity is the stable identity.
+        """
+        return (self.day.isoformat(), self.start.strftime("%H:%M"),
+                self.activity.strip().casefold())
+
+    @property
     def start_datetime(self):
         return datetime.combine(self.day, self.start, tzinfo=timezone.utc)
 
@@ -98,6 +109,36 @@ class GymClass:
         return data
 
 
+def find_class(classes, class_id=None, start=None, activity=None):
+    """Locate a class in a freshly loaded agenda.
+
+    The rotating Id token is tried first; when it no longer matches
+    (it changes on every load), fall back to the stable identity:
+    start time plus activity. Without an activity, a single class
+    at that time still matches; an ambiguous time does not guess.
+    """
+    classes = tuple(classes or ())
+    if class_id is not None:
+        for gym_class in classes:
+            if gym_class.id == str(class_id):
+                return gym_class
+    if start is None:
+        return None
+    if isinstance(start, str):
+        try:
+            hour, minute = (int(part) for part in start.split(":")[:2])
+            start = time(hour, minute)
+        except (ValueError, TypeError):
+            return None
+    at_time = [c for c in classes if c.start == start]
+    if activity:
+        wanted = str(activity).strip().casefold()
+        matches = [c for c in at_time
+                   if c.activity.strip().casefold() == wanted]
+        return matches[0] if len(matches) == 1 else None
+    return at_time[0] if len(at_time) == 1 else None
+
+
 @dataclass(frozen=True)
 class DayAgenda:
     """All classes of one day plus publication info."""
@@ -105,6 +146,9 @@ class DayAgenda:
     day: date
     classes: tuple = ()
     opens_in_seconds: float | None = None
+
+    def find(self, class_id=None, start=None, activity=None):
+        return find_class(self.classes, class_id, start, activity)
 
     @property
     def published(self):
