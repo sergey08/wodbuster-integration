@@ -17,6 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 
 from .api import WodBusterApi
+from .auto_book import AutoRule, auto_summary, validate_auto_config
 from .const import CARD_URL, CONF_BOX, CONF_EMAIL, CONF_PASSWORD, DOMAIN, PLATFORMS
 from .coordinator import WodBusterCoordinator
 from .errors import (
@@ -90,6 +91,34 @@ SERVICE_SCHEMA = vol.Schema({
     vol.Optional("confirm", default=False): cv.boolean,
     vol.Optional("entry_id"): cv.string,
 })
+
+# Pre-booking schedule edited from the card. Values are validated
+# again in validate_auto_config; the schema only shapes the call.
+AUTO_CONFIG_SCHEMA = vol.Schema({
+    vol.Required("auto_mode"): cv.string,
+    vol.Optional("auto_time"): cv.string,
+    vol.Optional("auto_weekdays"): [cv.string],
+    vol.Optional("auto_day_times"): {cv.string: cv.string},
+    vol.Required("sunday_mode"): cv.string,
+    vol.Optional("sunday_time"): cv.string,
+    vol.Optional("entry_id"): cv.string,
+})
+
+_AUTO_CONFIG_ERRORS = {
+    "invalid_mode": ("Modo de prerreserva no válido",
+                     "Invalid pre-booking mode"),
+    "invalid_time": ("Hora no válida: usa el formato HH:MM",
+                     "Invalid time: use HH:MM format"),
+    "invalid_weekdays": ("Días de la semana no válidos",
+                         "Invalid weekdays"),
+    "no_days": ("Elige al menos un día con hora",
+                "Choose at least one day with a time"),
+    "invalid_sunday_mode": ("Modo de revisión del domingo no válido",
+                            "Invalid Sunday check mode"),
+    "invalid_sunday_time": (
+        "Hora de revisión del domingo no válida: usa HH:MM",
+        "Invalid Sunday check time: use HH:MM"),
+}
 
 
 async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> bool:
@@ -354,6 +383,35 @@ def _register_services(hass: HomeAssistant) -> None:
                                  "Agenda actualizada",
                                  "Agenda refreshed")}
 
+    async def _set_auto_booking(call):
+        """Save the pre-booking schedule edited from the card.
+
+        Stored in the entry options, so the integration options
+        show the same values and vice versa. The update listener
+        applies it live, without reloading the entry.
+        """
+        coordinator = _coordinator(hass, call.data.get("entry_id"))
+        entry = coordinator.entry
+        try:
+            patch = validate_auto_config(call.data, entry.options)
+        except ValueError as err:
+            es, en = _AUTO_CONFIG_ERRORS.get(
+                str(err), _AUTO_CONFIG_ERRORS["invalid_time"])
+            raise HomeAssistantError(
+                _text(_spanish(hass), es, en)) from err
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, **patch})
+        rule = AutoRule.from_options(entry.options)
+        return {
+            "saved": True,
+            **patch,
+            "auto_summary_es": auto_summary(rule, "es"),
+            "auto_summary_en": auto_summary(rule, "en"),
+            "message": _text(_spanish(hass),
+                             "Prerreserva guardada",
+                             "Pre-booking saved"),
+        }
+
     hass.services.async_register(
         DOMAIN, "book", _book, schema=SERVICE_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL)
@@ -366,6 +424,10 @@ def _register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, "refresh", _refresh,
         schema=vol.Schema({vol.Optional("entry_id"): cv.string}),
+        supports_response=SupportsResponse.OPTIONAL)
+    hass.services.async_register(
+        DOMAIN, "set_auto_booking", _set_auto_booking,
+        schema=AUTO_CONFIG_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL)
 
 
@@ -391,7 +453,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+    """Apply option changes live instead of reloading the entry.
+
+    Every option (pre-booking schedule from the card or the
+    options flow, attendees, poll minutes, warnings, the auto
+    switch) is read from entry.options on each poll and each
+    entity update, so notifying listeners and refreshing applies
+    the change without dropping the session or flickering the
+    card. Reload only when the coordinator is not loaded.
+    """
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if coordinator is None:
+        await hass.config_entries.async_reload(entry.entry_id)
+        return
+    coordinator.async_update_listeners()
+    await coordinator.async_request_refresh()
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

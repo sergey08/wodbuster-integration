@@ -5,6 +5,23 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.3.0-beta.2 (2026-12-29)
+
+Beta: la prerreserva se configura en la tarjeta, como pidió Iván
+(«Configurar eso mejor en la tarjeta que en la integración»).
+Botón Configurar junto al interruptor que abre un panel sin salir
+de la agenda: modo «Misma hora» con días marcados o «Por días» con
+una hora por día y apagado, desplegables con las horas reales de la
+agenda, revisión del domingo automática u hora fija, guardar y
+cancelar, textos ES/EN y sin barra lateral en móvil. Servicio nuevo
+wodbuster.set_auto_booking que valida y guarda en las opciones de
+la entrada, así Configurar refleja lo guardado desde la tarjeta y
+al revés; se aplica en vivo sin recargar la entrada ni reiniciar.
+El borrador del panel sobrevive a los refrescos de agenda. La
+automática respeta lo guardado igual que antes. Captura con el
+panel abierto pendiente: Chromium sigue fallando en este entorno,
+se reutiliza la captura sin gente.
+
 ## 0.3.0-beta.1 (2026-12-29)
 
 Beta: prerreserva en dos modos, como pidió Iván. «Misma hora» (la

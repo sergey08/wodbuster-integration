@@ -39,6 +39,73 @@ def migrated_day_times(options):
             for key in WEEKDAY_KEYS}
 
 
+def _norm_time(raw):
+    parsed = parse_time(raw)
+    return parsed.strftime("%H:%M") if parsed else None
+
+
+def validate_auto_config(data, current=None):
+    """Validate a pre-booking config sent from the card.
+
+    Returns the options patch to store, or raises ValueError with a
+    short error key the service localizes. Both schedule sections
+    are stored as sent, so switching mode in the card or in the
+    integration options never loses the other section. Missing
+    fields fall back to the stored options.
+    """
+    current = current or {}
+    mode = data.get("auto_mode", current.get("auto_mode", "fixed"))
+    if mode not in ("fixed", "per_day"):
+        raise ValueError("invalid_mode")
+    auto_time = _norm_time(data.get(
+        "auto_time", current.get("auto_time", "14:15")))
+    if auto_time is None:
+        raise ValueError("invalid_time")
+    raw_days = data.get("auto_weekdays",
+                        current.get("auto_weekdays",
+                                    ["mon", "tue", "wed", "thu", "fri"]))
+    if (not isinstance(raw_days, (list, tuple))
+            or any(day not in WEEKDAY_KEYS for day in raw_days)):
+        raise ValueError("invalid_weekdays")
+    weekdays = [day for day in WEEKDAY_KEYS if day in raw_days]
+    if mode == "fixed" and not weekdays:
+        raise ValueError("no_days")
+    raw_day_times = data.get("auto_day_times")
+    if raw_day_times is None:
+        day_times = migrated_day_times(current)
+    elif not isinstance(raw_day_times, dict):
+        raise ValueError("invalid_time")
+    else:
+        day_times = {}
+        for key in WEEKDAY_KEYS:
+            raw = str(raw_day_times.get(key) or "").strip()
+            if not raw:
+                day_times[key] = ""
+                continue
+            normalized = _norm_time(raw)
+            if normalized is None:
+                raise ValueError("invalid_time")
+            day_times[key] = normalized
+    if mode == "per_day" and not any(day_times.values()):
+        raise ValueError("no_days")
+    sunday_mode = data.get("sunday_mode",
+                           current.get("sunday_mode", "auto"))
+    if sunday_mode not in ("auto", "fixed"):
+        raise ValueError("invalid_sunday_mode")
+    sunday_time = _norm_time(data.get(
+        "sunday_time", current.get("sunday_time", "18:00")))
+    if sunday_time is None:
+        raise ValueError("invalid_sunday_time")
+    return {
+        "auto_mode": mode,
+        "auto_time": auto_time,
+        "auto_weekdays": weekdays,
+        "auto_day_times": day_times,
+        "sunday_mode": sunday_mode,
+        "sunday_time": sunday_time,
+    }
+
+
 @dataclass(frozen=True)
 class AutoRule:
     enabled: bool = False

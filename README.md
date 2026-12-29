@@ -58,13 +58,18 @@ which can change without notice. Not affiliated with WodBuster.
   you if it could not book. It joins the waiting list automatically
   if your class is already full, and the card shows the schedule
   beside the toggle, e.g. "Mon-Fri 14:15 · Sunday: automatic".
+  Tap **Configure** beside the toggle to edit the whole schedule
+  from the card itself, with the gym's real class hours in the
+  dropdowns; it saves to the same options Configure shows.
 - A class you cancel by hand is never re-booked automatically that day.
 - A warning when your automatic class is coming up and you are not booked.
 - Entities: one agenda sensor per weekday, next booking, bookings,
   credits with expiry, booked today/tomorrow, a bookings calendar and
   an automatic-booking switch.
 - Services: `wodbuster.book`, `wodbuster.cancel`,
-  `wodbuster.waitlist_join`, `wodbuster.waitlist_leave`, `wodbuster.refresh`.
+  `wodbuster.waitlist_join`, `wodbuster.waitlist_leave`, `wodbuster.refresh`
+  and `wodbuster.set_auto_booking` (the pre-booking schedule, as
+  saved from the card).
   Cancelling a full class or a late cancellation needs `confirm: true`.
 
 Attendee names and photos are shown in the card, as in the app, and are
@@ -131,13 +136,15 @@ automatic-booking switch entity, or Configure).
 ## Options
 
 Automatic booking is off by default. Turn it on from the card toggle,
-the switch entity or Configure. Configure sets the pre-booking mode
+the switch entity or Configure. The pre-booking schedule is edited
+from the card: tap **Configure** beside the toggle and pick the mode
 (same time on marked weekdays, or a time per day with empty meaning
-off; your existing time and weekdays carry over), the Sunday check
+off; your existing time and weekdays carry over) and the Sunday check
 (automatic on Sunday afternoon, or a fixed Sunday time with retries
-and a warning if it fails), the automatic waiting list, attendee
-visibility, the not-booked warning and the polling interval. The
-card toggle shows the current schedule; editing stays in Configure.
+and a warning if it fails). It saves to the integration options and
+applies live, so Configure shows the same values and can also edit
+them, together with the automatic waiting list, attendee visibility,
+the not-booked warning and the polling interval.
 
 ## Notes
 

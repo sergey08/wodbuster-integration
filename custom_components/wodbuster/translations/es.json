@@ -135,6 +135,10 @@
     "refresh": {
       "name": "Actualizar",
       "description": "Actualizar la agenda ahora."
+    },
+    "set_auto_booking": {
+      "name": "Guardar la prerreserva",
+      "description": "Guarda el horario de prerreserva automática editado desde la tarjeta: misma hora o por días, y la revisión del domingo."
     }
   }
 }

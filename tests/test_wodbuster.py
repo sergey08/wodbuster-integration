@@ -1325,3 +1325,115 @@ class SundayOpeningTest(unittest.TestCase):
         booked = {monday: agenda(monday, state="Borrable")}
         self.assertFalse(auto.sunday_fixed_failed(
             booked, rule, set(), after))
+
+
+class CardAutoConfigTest(unittest.TestCase):
+    """Beta 0.3.0-beta.2: pre-booking edited from the card."""
+
+    CURRENT = {"auto_enabled": False, "auto_time": "14:15",
+               "auto_weekdays": ["mon", "tue", "wed", "thu", "fri"],
+               "auto_mode": "fixed", "sunday_mode": "auto",
+               "sunday_time": "18:00", "show_attendees": True}
+
+    def test_validate_per_day_keeps_both_sections(self):
+        patch = auto.validate_auto_config({
+            "auto_mode": "per_day", "auto_time": "14:15",
+            "auto_weekdays": ["fri", "mon", "wed", "tue", "thu"],
+            "auto_day_times": {"mon": "14:15", "wed": "18:30",
+                               "fri": "14:15"},
+            "sunday_mode": "fixed", "sunday_time": "19:30",
+        }, self.CURRENT)
+        self.assertEqual(patch["auto_weekdays"],
+                         ["mon", "tue", "wed", "thu", "fri"])
+        self.assertEqual(patch["auto_day_times"], {
+            "mon": "14:15", "tue": "", "wed": "18:30", "thu": "",
+            "fri": "14:15", "sat": "", "sun": ""})
+        options = {**self.CURRENT, **patch}
+        # Untouched options survive; summary reflects the save.
+        self.assertTrue(options["show_attendees"])
+        self.assertFalse(options["auto_enabled"])
+        rule = auto.AutoRule.from_options(options)
+        self.assertEqual(auto.auto_summary(rule, "es"),
+                         "L 14:15 · X 18:30 · V 14:15")
+        self.assertEqual(rule.sunday_time, time(19, 30))
+
+    def test_validate_fixed_and_migration_intact(self):
+        patch = auto.validate_auto_config({
+            "auto_mode": "fixed", "auto_time": "7:00",
+            "auto_weekdays": ["mon", "wed"],
+            "sunday_mode": "auto",
+        }, self.CURRENT)
+        self.assertEqual(patch["auto_time"], "07:00")
+        # No day times sent: migrated from the stored schedule.
+        self.assertEqual(patch["auto_day_times"]["fri"], "14:15")
+        self.assertEqual(patch["auto_day_times"]["sat"], "")
+        rule = auto.AutoRule.from_options({**self.CURRENT, **patch})
+        self.assertEqual(auto.auto_summary(rule, "es"), "L·X 07:00")
+
+    def test_validate_rejects_bad_values(self):
+        bad = [
+            ({"auto_mode": "weekly", "sunday_mode": "auto"},
+             "invalid_mode"),
+            ({"auto_mode": "fixed", "auto_time": "25:99",
+              "sunday_mode": "auto"}, "invalid_time"),
+            ({"auto_mode": "fixed", "auto_weekdays": ["mon", "x"],
+              "sunday_mode": "auto"}, "invalid_weekdays"),
+            ({"auto_mode": "fixed", "auto_weekdays": [],
+              "sunday_mode": "auto"}, "no_days"),
+            ({"auto_mode": "per_day", "auto_day_times": {"mon": ""},
+              "sunday_mode": "auto"}, "no_days"),
+            ({"auto_mode": "per_day",
+              "auto_day_times": {"mon": "mediodía"},
+              "sunday_mode": "auto"}, "invalid_time"),
+            ({"auto_mode": "fixed", "sunday_mode": "never"},
+             "invalid_sunday_mode"),
+            ({"auto_mode": "fixed", "sunday_mode": "fixed",
+              "sunday_time": "tarde"}, "invalid_sunday_time"),
+        ]
+        for data, key in bad:
+            with self.assertRaises(ValueError) as ctx:
+                auto.validate_auto_config(data, self.CURRENT)
+            self.assertEqual(str(ctx.exception), key)
+
+    def test_service_saves_to_options_and_answers_dict(self):
+        init = (PKG / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn('"set_auto_booking"', init)
+        self.assertIn("validate_auto_config(call.data, entry.options)",
+                      init)
+        self.assertIn("options={**entry.options, **patch}", init)
+        self.assertIn('"saved": True', init)
+        self.assertIn("Prerreserva guardada", init)
+        self.assertIn("Pre-booking saved", init)
+        # Applied live: listeners notified, no entry reload when
+        # the coordinator is loaded.
+        self.assertIn("coordinator.async_update_listeners()", init)
+        services = (PKG / "services.yaml").read_text(encoding="utf-8")
+        self.assertIn("set_auto_booking:", services)
+        for name in ("strings.json", "translations/en.json",
+                     "translations/es.json"):
+            data = json.loads((PKG / name).read_text(encoding="utf-8"))
+            self.assertIn("set_auto_booking", data["services"])
+
+    def test_card_panel_sends_and_reflects(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        self.assertIn('data-action="auto-configure"', card)
+        self.assertIn("_autoPanelHtml", card)
+        self.assertIn('"set_auto_booking"', card)
+        for field in ("auto_mode", "auto_time", "auto_weekdays",
+                      "auto_day_times", "sunday_mode", "sunday_time"):
+            self.assertIn(field, card)
+        # Dropdowns use real agenda hours; draft survives renders.
+        self.assertIn("_agendaTimes", card)
+        self.assertIn("this._autoEdit = {", card)
+        self.assertIn("data-auto-day", card)
+        self.assertIn("data-auto-weekday", card)
+        # Both languages, save and cancel.
+        for text in ("Configurar", "Misma hora", "Por días",
+                     "Revisión del domingo", "Guardar", "Cancelar",
+                     "Configure", "Same time", "Per day",
+                     "Sunday check", "Save", "Cancel"):
+            self.assertIn(text, card)
+        # The old "edit in the options" hint is gone.
+        self.assertNotIn("Se edita en las opciones", card)
+        self.assertNotIn("Edit it in the integration options", card)

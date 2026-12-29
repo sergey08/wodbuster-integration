@@ -135,6 +135,10 @@
     "refresh": {
       "name": "Refresh",
       "description": "Refresh the agenda now."
+    },
+    "set_auto_booking": {
+      "name": "Save pre-booking schedule",
+      "description": "Save the automatic pre-booking schedule edited from the card: same time or per day, and the Sunday check."
     }
   }
 }

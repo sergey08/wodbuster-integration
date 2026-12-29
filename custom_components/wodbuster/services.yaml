@@ -135,3 +135,64 @@ refresh:
       name: Config entry
       selector:
         text:
+set_auto_booking:
+  name: Save pre-booking schedule
+  description: >-
+    Save the automatic pre-booking schedule, as edited from the
+    card. Stored in the integration options, so Configure shows
+    the same values. Applies live, without restarting.
+  fields:
+    auto_mode:
+      name: Mode
+      description: fixed for the same time on the marked days, per_day for a time per weekday.
+      required: true
+      selector:
+        select:
+          options:
+            - fixed
+            - per_day
+    auto_time:
+      name: Same time
+      description: Pre-booking time in fixed mode (HH:MM).
+      selector:
+        time:
+    auto_weekdays:
+      name: Days
+      description: Weekdays in fixed mode (mon, tue, wed, thu, fri, sat, sun).
+      selector:
+        select:
+          multiple: true
+          options:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+    auto_day_times:
+      name: Time per day
+      description: >-
+        Map of weekday (mon to sun) to HH:MM in per-day mode.
+        Empty value means that day is off.
+      selector:
+        object:
+    sunday_mode:
+      name: Sunday check
+      description: auto polls Sunday afternoon until the new week opens, fixed checks at sunday_time.
+      required: true
+      selector:
+        select:
+          options:
+            - auto
+            - fixed
+    sunday_time:
+      name: Sunday check time
+      description: Sunday check time in fixed mode (HH:MM).
+      selector:
+        time:
+    entry_id:
+      name: Config entry
+      description: Only needed with more than one WodBuster account.
+      selector:
+        text:

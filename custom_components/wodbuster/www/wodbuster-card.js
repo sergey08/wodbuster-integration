@@ -27,9 +27,22 @@ const WB_I18N = {
     editorShowAttendees: "Show attendee photos",
     editorShowAuto: "Show automatic booking toggle",
     autoBooking: "Automatic booking",
-    autoHint: "Off: book by hand from this card. On: pre-books your schedule when the week opens. Edit it in the integration options.",
+    autoHint: "Off: book by hand from this card. On: pre-books your schedule when the week opens. Tap Configure to change it here.",
     sundayAuto: "Sunday: automatic",
     sundayFixed: "Sunday check {time}",
+    configure: "Configure",
+    modeFixed: "Same time",
+    modePerDay: "Per day",
+    fixedTime: "Time",
+    perDayHint: "A time per day. Off means no pre-booking that day.",
+    dayOff: "Off",
+    sundayCheck: "Sunday check",
+    sundayAutoOpt: "Automatic",
+    sundayFixedOpt: "Fixed time",
+    sundayFixedHint: "Checks at that time on Sunday, retries every 5 minutes for two hours and warns you if it could not pre-book.",
+    save: "Save",
+    cancelEdit: "Cancel",
+    saved: "Pre-booking saved.",
     error: "Something went wrong. Check Home Assistant notifications.",
     planCredits: "{n} credits left",
     planCreditsUntil: "{n} credits left · until {date}",
@@ -73,9 +86,22 @@ const WB_I18N = {
     editorShowAttendees: "Ver fotos de los apuntados",
     editorShowAuto: "Ver el interruptor de reserva automática",
     autoBooking: "Reserva automática",
-    autoHint: "Apagada: te apuntas a mano desde esta tarjeta. Encendida: prerreserva tu horario al abrir la semana. Se edita en las opciones de la integración.",
+    autoHint: "Apagada: te apuntas a mano desde esta tarjeta. Encendida: prerreserva tu horario al abrir la semana. Toca Configurar para cambiarlo aquí.",
     sundayAuto: "Domingo: automático",
     sundayFixed: "Revisión domingo {time}",
+    configure: "Configurar",
+    modeFixed: "Misma hora",
+    modePerDay: "Por días",
+    fixedTime: "Hora",
+    perDayHint: "Una hora por día. Apagado significa sin prerreserva ese día.",
+    dayOff: "Apagado",
+    sundayCheck: "Revisión del domingo",
+    sundayAutoOpt: "Automático",
+    sundayFixedOpt: "Hora fija",
+    sundayFixedHint: "Revisa a esa hora el domingo, reintenta cada 5 minutos durante dos horas y te avisa si no consigue prerreservar.",
+    save: "Guardar",
+    cancelEdit: "Cancelar",
+    saved: "Prerreserva guardada.",
     error: "Algo ha fallado. Revisa las notificaciones de Home Assistant.",
     planCredits: "Te quedan {n} créditos",
     planCreditsUntil: "Te quedan {n} créditos · hasta el {date}",
@@ -159,6 +185,9 @@ class WodBusterCard extends HTMLElement {
     this._userSelectedDate = null; // set only by tapping a day
     this._userSelectedTime = {}; // date -> time, set only by tapping an hour
     this._busy = new Set();
+    this._autoEdit = null; // pre-booking draft while the panel is open
+    this._autoError = "";
+    this._autoSaved = false;
     this._lightbox = null; // {people: [{name, photo}], index} of the class
     this._onKeydown = (ev) => {
       if (!this._lightbox) return;
@@ -288,6 +317,146 @@ class WodBusterCard extends HTMLElement {
       this._busy.delete("auto");
       this._render();
     }
+  }
+
+  // Pre-booking panel: the draft lives on the element, so agenda
+  // refreshes re-rendering the card never lose what is being edited.
+  _openAutoEdit() {
+    const auto = this._autoSwitch();
+    if (!auto) return;
+    const keys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    const dayTimes = {};
+    for (const key of keys) {
+      const value = auto.dayTimes && auto.dayTimes[key];
+      dayTimes[key] = value ? String(value).slice(0, 5) : "";
+    }
+    this._autoEdit = {
+      mode: auto.mode === "per_day" ? "per_day" : "fixed",
+      time: auto.time ? String(auto.time).slice(0, 5) : "14:15",
+      weekdays: Array.isArray(auto.weekdays) && auto.weekdays.length
+        ? [...auto.weekdays] : ["mon", "tue", "wed", "thu", "fri"],
+      dayTimes,
+      sundayMode: auto.sundayMode === "fixed" ? "fixed" : "auto",
+      sundayTime: auto.sundayTime
+        ? String(auto.sundayTime).slice(0, 5) : "18:00",
+    };
+    this._autoError = "";
+    this._autoSaved = false;
+    this._render();
+  }
+
+  _closeAutoEdit() {
+    this._autoEdit = null;
+    this._autoError = "";
+    this._render();
+  }
+
+  async _saveAutoEdit() {
+    const draft = this._autoEdit;
+    if (!draft || this._busy.has("auto-save")) return;
+    this._busy.add("auto-save");
+    this._autoError = "";
+    this._render();
+    try {
+      await this._hass.callService("wodbuster", "set_auto_booking", {
+        auto_mode: draft.mode,
+        auto_time: draft.time,
+        auto_weekdays: draft.weekdays,
+        auto_day_times: draft.dayTimes,
+        sunday_mode: draft.sundayMode,
+        sunday_time: draft.sundayTime,
+      }, undefined, true, true);
+      this._autoEdit = null;
+      this._autoSaved = true;
+    } catch (err) {
+      const message = String((err && err.message) || err)
+        .replace(/^Failed to call service [^.]+\.[^.]*\.\s*/, "");
+      const raw = /NoneType|expected a dictionary|Failed to process/
+        .test(message);
+      this._autoError = raw || !message ? this._t().error : message;
+    } finally {
+      this._busy.delete("auto-save");
+      this._render();
+    }
+  }
+
+  // Real class hours from the agenda, for the time dropdowns.
+  _agendaTimes() {
+    const times = new Set();
+    for (const day of this._days()) {
+      for (const c of day.classes || []) {
+        if (c.time) times.add(String(c.time).slice(0, 5));
+      }
+    }
+    return [...times].sort();
+  }
+
+  _autoPanelHtml(t) {
+    const draft = this._autoEdit;
+    if (!draft) return "";
+    const lang = wbLang(this._hass);
+    const keys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    // 2024-01-01 was a Monday: weekday names in the card language.
+    const dayName = (i) => new Date(2024, 0, 1 + i).toLocaleDateString(
+      lang === "es" ? "es-ES" : "en-GB", { weekday: "long" });
+    const agendaTimes = this._agendaTimes();
+    const timeOptions = (value, allowOff) => {
+      const options = [...agendaTimes];
+      if (value && !options.includes(value)) options.push(value);
+      options.sort();
+      const off = allowOff
+        ? `<option value="" ${value ? "" : "selected"}>${t.dayOff}</option>`
+        : "";
+      return off + options.map((time) =>
+        `<option value="${time}" ${time === value ? "selected" : ""}>${time}</option>`
+      ).join("");
+    };
+    const modeButtons = `
+      <div class="auto-modes" role="group" aria-label="${t.autoBooking}">
+        <button type="button" class="day ${draft.mode === "fixed" ? "selected" : ""}"
+          data-auto-mode="fixed">${t.modeFixed}</button>
+        <button type="button" class="day ${draft.mode === "per_day" ? "selected" : ""}"
+          data-auto-mode="per_day">${t.modePerDay}</button>
+      </div>`;
+    const fixedHtml = `
+      <label class="auto-field"><span>${t.fixedTime}</span>
+        <select data-auto-field="time">${timeOptions(draft.time, false)}</select>
+      </label>
+      <div class="days auto-days">${keys.map((key, i) => `
+        <button type="button" class="day ${draft.weekdays.includes(key) ? "selected" : ""}"
+          data-auto-weekday="${key}" aria-pressed="${draft.weekdays.includes(key)}">${dayName(i).slice(0, 3)}</button>`).join("")}
+      </div>`;
+    const perDayHtml = `
+      <div class="auto-hint">${t.perDayHint}</div>
+      ${keys.map((key, i) => `
+      <label class="auto-field"><span>${dayName(i)}</span>
+        <select data-auto-day="${key}">${timeOptions(draft.dayTimes[key], true)}</select>
+      </label>`).join("")}`;
+    const saving = this._busy.has("auto-save");
+    return `
+    <div class="auto-panel">
+      ${modeButtons}
+      ${draft.mode === "per_day" ? perDayHtml : fixedHtml}
+      <div class="auto-section">${t.sundayCheck}</div>
+      <div class="auto-modes" role="group" aria-label="${t.sundayCheck}">
+        <button type="button" class="day ${draft.sundayMode === "auto" ? "selected" : ""}"
+          data-auto-sunday="auto">${t.sundayAutoOpt}</button>
+        <button type="button" class="day ${draft.sundayMode === "fixed" ? "selected" : ""}"
+          data-auto-sunday="fixed">${t.sundayFixedOpt}</button>
+      </div>
+      ${draft.sundayMode === "fixed" ? `
+      <label class="auto-field"><span>${t.fixedTime}</span>
+        <input type="time" data-auto-field="sundayTime" value="${draft.sundayTime}">
+      </label>
+      <div class="auto-hint">${t.sundayFixedHint}</div>` : ""}
+      ${this._autoError ? `<div class="auto-error">${this._esc(this._autoError)}</div>` : ""}
+      <div class="auto-actions">
+        <button type="button" class="action secondary" data-action="auto-cancel"
+          ${saving ? "disabled" : ""}>${t.cancelEdit}</button>
+        <button type="button" class="action" data-action="auto-save"
+          ${saving ? "disabled" : ""}>${t.save}</button>
+      </div>
+    </div>`;
   }
 
   async _call(service, gymClass, confirm) {
@@ -421,12 +590,17 @@ class WodBusterCard extends HTMLElement {
     const showAttendees = this._config.show_attendees !== false;
     const auto = this._config.show_auto_toggle === false ? null : this._autoSwitch();
     const autoRow = auto ? `
+      <div class="auto-wrap">
       <div class="auto">
         <div class="auto-text"><span class="auto-label">${t.autoBooking}${wbAutoSummary(auto, wbLang(this._hass), t) ? ` · ${this._esc(wbAutoSummary(auto, wbLang(this._hass), t))}` : ""}</span>
-        <span class="auto-hint">${t.autoHint}</span></div>
+        <span class="auto-hint">${this._autoSaved && !this._autoEdit ? t.saved : t.autoHint}</span></div>
+        <button type="button" class="action secondary auto-configure"
+          data-action="auto-configure" aria-expanded="${Boolean(this._autoEdit)}">${t.configure}</button>
         <button class="toggle ${auto.on ? "on" : ""}" data-action="auto-toggle"
           role="switch" aria-checked="${auto.on}" aria-label="${t.autoBooking}"
           ${this._busy.has("auto") ? "disabled" : ""}><span class="knob"></span></button>
+      </div>
+      ${this._autoPanelHtml(t)}
       </div>` : "";
     const lang = wbLang(this._hass);
     const dayLabel = (iso) => {
@@ -550,10 +724,30 @@ class WodBusterCard extends HTMLElement {
                                   border: 1px solid var(--primary-color); }
         button.action:disabled { opacity: .5; cursor: wait; }
         .empty { color: var(--secondary-text-color); padding: 12px 0; }
+        .auto-wrap { border: 1px solid var(--divider-color); border-radius: 14px;
+                     padding: 10px; margin-bottom: 10px; }
         .auto { display: flex; justify-content: space-between; align-items: center;
-                gap: 12px; border: 1px solid var(--divider-color); border-radius: 14px;
-                padding: 10px; margin-bottom: 10px; }
-        .auto-text { display: flex; flex-direction: column; gap: 2px; }
+                gap: 10px; flex-wrap: wrap; }
+        .auto-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 180px; }
+        .auto-configure { flex: none; }
+        .auto-panel { display: flex; flex-direction: column; gap: 8px;
+                      margin-top: 10px; padding-top: 10px;
+                      border-top: 1px solid var(--divider-color); }
+        .auto-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+        .auto-days { padding-bottom: 0; }
+        .auto-field { display: flex; justify-content: space-between;
+                      align-items: center; gap: 12px; text-transform: capitalize;
+                      color: var(--primary-text-color); }
+        .auto-field select, .auto-field input[type="time"] {
+          min-width: 120px; padding: 8px; border-radius: 8px;
+          border: 1px solid var(--divider-color);
+          background: var(--card-background-color);
+          color: var(--primary-text-color); font: inherit; }
+        .auto-section { font-weight: 700; color: var(--primary-text-color);
+                        margin-top: 4px; }
+        .auto-error { color: var(--error-color, #db4437); font-weight: 600; }
+        .auto-actions { display: flex; justify-content: flex-end; gap: 8px;
+                        margin-top: 4px; }
         .auto-label { font-weight: 700; color: var(--primary-text-color); }
         .auto-hint { color: var(--secondary-text-color); font-size: .85em; }
         .toggle { flex: none; width: 52px; height: 30px; border-radius: 15px;
@@ -634,6 +828,43 @@ class WodBusterCard extends HTMLElement {
         this._render();
       });
     });
+    // Panel controls update the draft; selects do not re-render,
+    // so an agenda refresh cannot close the panel or lose edits.
+    this.shadowRoot.querySelectorAll("[data-auto-mode]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (this._autoEdit) this._autoEdit.mode = el.dataset.autoMode;
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-auto-sunday]").forEach((el) => {
+      el.addEventListener("click", () => {
+        if (this._autoEdit) this._autoEdit.sundayMode = el.dataset.autoSunday;
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-auto-weekday]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const draft = this._autoEdit;
+        if (!draft) return;
+        const key = el.dataset.autoWeekday;
+        draft.weekdays = draft.weekdays.includes(key)
+          ? draft.weekdays.filter((day) => day !== key)
+          : [...draft.weekdays, key];
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-auto-day]").forEach((el) => {
+      el.addEventListener("change", () => {
+        if (this._autoEdit) {
+          this._autoEdit.dayTimes[el.dataset.autoDay] = el.value;
+        }
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-auto-field]").forEach((el) => {
+      el.addEventListener("change", () => {
+        if (this._autoEdit) this._autoEdit[el.dataset.autoField] = el.value;
+      });
+    });
     this.shadowRoot.querySelectorAll("[data-action]").forEach((el) => {
       el.addEventListener("click", (ev) => {
         const action = el.dataset.action;
@@ -643,6 +874,13 @@ class WodBusterCard extends HTMLElement {
           return;
         }
         if (action === "auto-toggle") { this._toggleAuto(); return; }
+        if (action === "auto-configure") {
+          if (this._autoEdit) this._closeAutoEdit();
+          else this._openAutoEdit();
+          return;
+        }
+        if (action === "auto-cancel") { this._closeAutoEdit(); return; }
+        if (action === "auto-save") { this._saveAutoEdit(); return; }
         if (action === "lightbox-close") {
           this._lightbox = null;
           this._render();

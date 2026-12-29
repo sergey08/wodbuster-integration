@@ -99,6 +99,10 @@ HARNESS = """<!doctype html>
     attributes: { wodbuster_auto_switch: true, auto_time: "14:15:00",
                   auto_weekdays: ["mon", "tue", "wed", "thu", "fri"],
                   auto_mode: "fixed", sunday_mode: "auto",
+                  sunday_time: "18:00",
+                  auto_day_times: { mon: "14:15", tue: "14:15",
+                    wed: "18:30", thu: "14:15", fri: "14:15",
+                    sat: "", sun: "" },
                   auto_summary_es: "L-V 14:15",
                   auto_summary_en: "Mon-Fri 14:15" },
   };
@@ -116,6 +120,10 @@ HARNESS = """<!doctype html>
                    show_attendees: true, show_auto_toggle: true });
   card.hass = { states, language: lang, locale: { language: lang },
                 callService: async () => ({}) };
+  if (new URLSearchParams(location.search).get("panel")) {
+    card.shadowRoot.querySelector('[data-action="auto-configure"]').click();
+    card.shadowRoot.querySelector('[data-auto-mode="per_day"]').click();
+  }
 </script>
 </body></html>
 """
@@ -137,15 +145,18 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         page = pathlib.Path(tmp) / "harness.html"
         page.write_text(html, encoding="utf-8")
-        for lang in ("en", "es"):
-            out = OUT / f"card-{lang}.png"
+        shots = [("en", "", "520,880"), ("es", "", "520,880"),
+                 ("es", "&panel=1", "520,1180")]
+        for lang, extra, size in shots:
+            name = f"card-config-{lang}.png" if extra else f"card-{lang}.png"
+            out = OUT / name
             subprocess.run(
                 [chrome(), "--headless=new", "--disable-gpu",
                  "--no-sandbox", "--hide-scrollbars",
                  "--force-device-scale-factor=2",
-                 "--window-size=520,880",
+                 f"--window-size={size}",
                  f"--screenshot={out}",
-                 f"file://{page}?lang={lang}"],
+                 f"file://{page}?lang={lang}{extra}"],
                 check=True, capture_output=True, text=True)
             print(out, out.stat().st_size, "bytes")
 
