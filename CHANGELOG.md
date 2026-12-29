@@ -5,6 +5,23 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.3.0-beta.1 (2026-12-29)
+
+Beta: prerreserva en dos modos, como pidió Iván. «Misma hora» (la
+hora fija y los días marcados de siempre) o «Por días» (cada día de
+lunes a domingo con su hora, vacío = apagado), configurable en las
+opciones con migración limpia: quien tenía L-V 14:15 lo conserva.
+La automática respeta el modo en todo: apertura de semana, lista de
+espera si está llena, aviso si no estás apuntado, borrado manual que
+impide re-reservar ese día y nunca mover una reserva manual. Junto
+al interruptor de la tarjeta se ve el resumen («L-V 14:15 · Domingo:
+automático» o «L 14:15 · X 18:30 · V 14:15»); la edición queda en
+las opciones. Apertura del domingo configurable: «Automático»
+(sondeo el domingo por la tarde hasta detectar la semana nueva, por
+defecto) o «Hora fija el domingo» (a esa hora revisa y prerreserva,
+reintenta cada 5 minutos durante dos horas y avisa si no lo
+consigue).
+
 ## 0.2.0 (2026-12-29)
 
 Estable, validada en real por Iván («ahora sí funciona»): foto de

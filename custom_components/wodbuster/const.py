@@ -15,6 +15,15 @@ OPT_AUTO_WAITLIST = "auto_waitlist"
 OPT_SHOW_ATTENDEES = "show_attendees"
 OPT_NOTIFY_NOT_BOOKED = "notify_not_booked"
 OPT_POLL_MINUTES = "poll_minutes"
+OPT_AUTO_MODE = "auto_mode"  # "fixed" (same time) or "per_day"
+OPT_AUTO_DAY_TIMES = "auto_day_times"  # {"mon": "14:15", "tue": "", ...}
+OPT_SUNDAY_MODE = "sunday_mode"  # "auto" or "fixed"
+OPT_SUNDAY_TIME = "sunday_time"
+AUTO_MODE_FIXED = "fixed"
+AUTO_MODE_PER_DAY = "per_day"
+SUNDAY_MODE_AUTO = "auto"
+SUNDAY_MODE_FIXED = "fixed"
+DEFAULT_SUNDAY_TIME = "18:00"
 
 DEFAULT_AUTO_TIME = "14:15"
 DEFAULT_AUTO_WEEKDAYS = ["mon", "tue", "wed", "thu", "fri"]

@@ -22,7 +22,8 @@
       "invalid_auth": "El correo o la contraseña son incorrectos: WodBuster los ha rechazado. Revísalos antes de reintentar, los intentos fallidos están limitados.",
       "invalid_box": "Esa dirección de gimnasio no es válida. Escribe el nombre del gimnasio como en la aplicación, o una dirección del tipo mybox.wodbuster.com.",
       "box_not_found": "No hemos encontrado ese gimnasio. Escribe su nombre tal como aparece en la aplicación, su dirección, o déjalo vacío para detectarlo desde tu cuenta.",
-      "cannot_connect": "No se ha podido contactar con WodBuster, o ha devuelto algo inesperado. Inténtalo en unos minutos; el registro de Home Assistant dice en qué paso ha fallado."
+      "cannot_connect": "No se ha podido contactar con WodBuster, o ha devuelto algo inesperado. Inténtalo en unos minutos; el registro de Home Assistant dice en qué paso ha fallado.",
+      "invalid_time": "Escribe la hora como HH:MM, por ejemplo 14:15, o déjala vacía para apagar ese día."
     },
     "abort": {
       "already_configured": "Esta cuenta de WodBuster ya está configurada."
@@ -32,11 +33,21 @@
     "step": {
       "init": {
         "title": "Opciones de WodBuster",
-        "description": "La reserva automática te apunta a la hora y los días elegidos en cuanto abra la semana. Una clase que borres a mano nunca se vuelve a reservar ese día.",
+        "description": "La reserva automática te apunta a tu hora en cuanto abra la semana: la misma hora los días marcados, o una hora distinta por día (deja un día vacío para apagarlo). El domingo la semana nueva se puede coger automáticamente por la tarde, o revisar a una hora fija que elijas, reintentando cada 5 minutos durante dos horas y avisándote si no lo consigue. Una clase que borres a mano nunca se vuelve a reservar ese día.",
         "data": {
           "auto_enabled": "Reservar automáticamente",
-          "auto_time": "Hora de la reserva automática",
-          "auto_weekdays": "Días de la reserva automática",
+          "auto_mode": "Modo de prerreserva",
+          "auto_time": "Misma hora (modo misma hora)",
+          "auto_weekdays": "Días (modo misma hora)",
+          "auto_day_mon": "Hora del lunes (modo por días, vacío = apagado)",
+          "auto_day_tue": "Hora del martes (vacío = apagado)",
+          "auto_day_wed": "Hora del miércoles (vacío = apagado)",
+          "auto_day_thu": "Hora del jueves (vacío = apagado)",
+          "auto_day_fri": "Hora del viernes (vacío = apagado)",
+          "auto_day_sat": "Hora del sábado (vacío = apagado)",
+          "auto_day_sun": "Hora del domingo (vacío = apagado)",
+          "sunday_mode": "Revisión de apertura el domingo",
+          "sunday_time": "Hora fija de revisión el domingo",
           "auto_waitlist": "Entrar en lista de espera automáticamente si está llena",
           "show_attendees": "Ver la gente apuntada (nombres y fotos)",
           "notify_not_booked": "Avísame si no estoy apuntado",
@@ -55,6 +66,18 @@
         "fri": "Viernes",
         "sat": "Sábado",
         "sun": "Domingo"
+      }
+    },
+    "auto_mode": {
+      "options": {
+        "fixed": "Misma hora los días marcados",
+        "per_day": "Hora distinta por día"
+      }
+    },
+    "sunday_mode": {
+      "options": {
+        "auto": "Automático (domingo por la tarde)",
+        "fixed": "Hora fija el domingo"
       }
     }
   },

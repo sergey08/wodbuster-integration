@@ -18,6 +18,7 @@ from .const import (
     DOMAIN,
     WEEKDAY_KEYS,
 )
+from .auto_book import migrated_day_times, parse_time
 from .errors import BoxNotFound, LoginRejected, MultipleBoxes, WodBusterError
 
 _LOGGER = logging.getLogger(__name__)
@@ -88,6 +89,9 @@ class WodBusterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     "show_attendees": True,
                     "notify_not_booked": True,
                     "poll_minutes": 30,
+                    "auto_mode": "fixed",
+                    "sunday_mode": "auto",
+                    "sunday_time": "18:00",
                 },
             )
         return self._show_user_form(errors)
@@ -120,11 +124,26 @@ class WodBusterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class WodBusterOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         options = self.config_entry.options
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data={**options, **user_input})
+            day_times = {}
+            for key in WEEKDAY_KEYS:
+                raw = str(user_input.pop(f"auto_day_{key}", "") or "").strip()
+                if raw and parse_time(raw) is None:
+                    errors[f"auto_day_{key}"] = "invalid_time"
+                day_times[key] = raw[:5] if parse_time(raw) else ""
+            if not errors:
+                data = {**options, **user_input, "auto_day_times": day_times}
+                return self.async_create_entry(title="", data=data)
+            options = {**options, **user_input, "auto_day_times": day_times}
+        per_day = migrated_day_times(options)
         schema = vol.Schema({
             vol.Required("auto_enabled",
                          default=options.get("auto_enabled", False)): bool,
+            vol.Required("auto_mode",
+                         default=options.get("auto_mode", "fixed")):
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=["fixed", "per_day"], translation_key="auto_mode")),
             vol.Required("auto_time",
                          default=options.get("auto_time", DEFAULT_AUTO_TIME)):
                 selector.TimeSelector(),
@@ -133,6 +152,18 @@ class WodBusterOptionsFlow(config_entries.OptionsFlow):
                 selector.SelectSelector(selector.SelectSelectorConfig(
                     options=WEEKDAY_KEYS, multiple=True,
                     translation_key="weekdays")),
+            **{
+                vol.Optional(f"auto_day_{key}", default=per_day[key]):
+                    selector.TextSelector()
+                for key in WEEKDAY_KEYS
+            },
+            vol.Required("sunday_mode",
+                         default=options.get("sunday_mode", "auto")):
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=["auto", "fixed"], translation_key="sunday_mode")),
+            vol.Required("sunday_time",
+                         default=options.get("sunday_time", "18:00")):
+                selector.TimeSelector(),
             vol.Required("auto_waitlist",
                          default=options.get("auto_waitlist", True)): bool,
             vol.Required("show_attendees",
@@ -144,4 +175,5 @@ class WodBusterOptionsFlow(config_entries.OptionsFlow):
                 selector.NumberSelector(selector.NumberSelectorConfig(
                     min=5, max=240, step=5, mode=selector.NumberSelectorMode.BOX)),
         })
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(step_id="init", data_schema=schema,
+                                    errors=errors)

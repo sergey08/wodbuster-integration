@@ -7,6 +7,38 @@ from .const import (STATE_BOOKABLE, STATE_BOOKED, STATE_CHANGEABLE,
                     STATE_FINISHED, STATE_FULL, WEEKDAY_KEYS)
 
 
+def parse_time(raw, fallback=None):
+    """Parse "HH:MM" (seconds allowed); None when empty/invalid."""
+    if raw is None:
+        return fallback
+    text = str(raw).strip()
+    if not text:
+        return None
+    try:
+        hour, minute = (int(part) for part in text.split(":")[:2])
+        return time(hour, minute)
+    except (ValueError, TypeError):
+        return fallback
+
+
+def migrated_day_times(options):
+    """Per-day times, migrating the old fixed time + weekdays.
+
+    Existing entries only have auto_time/auto_weekdays (e.g. Mon-Fri
+    14:15); those days keep that time and the rest stay off, so
+    switching to per-day mode loses nothing.
+    """
+    stored = options.get("auto_day_times")
+    if isinstance(stored, dict) and stored:
+        return {key: (str(stored.get(key) or "").strip()[:5]
+                      if parse_time(stored.get(key)) else "")
+                for key in WEEKDAY_KEYS}
+    at = parse_time(options.get("auto_time"), time(14, 15))
+    raw_days = options.get("auto_weekdays") or ["mon", "tue", "wed", "thu", "fri"]
+    return {key: (at.strftime("%H:%M") if key in raw_days else "")
+            for key in WEEKDAY_KEYS}
+
+
 @dataclass(frozen=True)
 class AutoRule:
     enabled: bool = False
@@ -14,26 +46,56 @@ class AutoRule:
     weekdays: tuple = (0, 1, 2, 3, 4)  # Monday..Friday
     waitlist: bool = True
     activity: str | None = None  # optional filter; activity changes by day
+    mode: str = "fixed"  # "fixed" same time, or "per_day"
+    day_times: tuple = (None,) * 7  # per weekday Monday..Sunday, None = off
+    sunday_mode: str = "auto"  # "auto" poll Sunday afternoon, or "fixed"
+    sunday_time: time = time(18, 0)
+
+    def time_for(self, weekday):
+        """Automatic-booking time for a weekday, or None when off."""
+        if self.mode == "per_day":
+            return self.day_times[weekday]
+        return self.at if weekday in self.weekdays else None
 
     @classmethod
     def from_options(cls, options):
-        raw_time = str(options.get("auto_time") or "14:15")
-        try:
-            hour, minute = (int(p) for p in raw_time.split(":")[:2])
-            at = time(hour, minute)
-        except (ValueError, TypeError):
-            at = time(14, 15)
+        at = parse_time(options.get("auto_time"), time(14, 15)) or time(14, 15)
         raw_days = options.get("auto_weekdays") or ["mon", "tue", "wed", "thu", "fri"]
         weekdays = tuple(
             WEEKDAY_KEYS.index(d) for d in raw_days if d in WEEKDAY_KEYS) or (0, 1, 2, 3, 4)
         activity = options.get("auto_activity") or None
+        per_day = migrated_day_times(options)
         return cls(
             enabled=options.get("auto_enabled") is True,
             at=at,
             weekdays=weekdays,
             waitlist=options.get("auto_waitlist", True) is not False,
             activity=activity.strip() if isinstance(activity, str) and activity.strip() else None,
+            mode="per_day" if options.get("auto_mode") == "per_day" else "fixed",
+            day_times=tuple(parse_time(per_day[key]) for key in WEEKDAY_KEYS),
+            sunday_mode="fixed" if options.get("sunday_mode") == "fixed" else "auto",
+            sunday_time=parse_time(options.get("sunday_time"), time(18, 0)) or time(18, 0),
         )
+
+
+def auto_summary(rule, lang="es"):
+    """Short readable schedule, e.g. "L-V 14:15" or "L 14:15 · X 18:30"."""
+    letters = (["L", "M", "X", "J", "V", "S", "D"] if lang == "es"
+               else ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"])
+    if rule.mode != "per_day":
+        days = sorted(rule.weekdays)
+        label = ""
+        if days:
+            contiguous = days == list(range(days[0], days[-1] + 1))
+            if contiguous and len(days) > 2:
+                label = f"{letters[days[0]]}-{letters[days[-1]]}"
+            else:
+                label = "·".join(letters[d] for d in days) if lang == "es" \
+                    else ", ".join(letters[d] for d in days)
+        return f"{label} {rule.at:%H:%M}".strip()
+    parts = [f"{letters[d]} {rule.day_times[d]:%H:%M}"
+             for d in range(7) if rule.day_times[d] is not None]
+    return " · ".join(parts)
 
 
 @dataclass(frozen=True)
@@ -48,25 +110,80 @@ def week_dates(today):
     return [monday + timedelta(days=i) for i in range(7)]
 
 
-def agenda_dates(now):
-    """Dates to poll: current week, plus next week on Sunday afternoon.
+def agenda_dates(now, rule=None):
+    """Dates to poll: current week, plus next week once it may open.
 
-    The gym only allows booking the current week; the new week opens on
-    Sunday afternoon, so from Sunday 12:00 local time we also poll next
-    Monday..Sunday to catch the opening and auto-book.
+    Automatic Sunday mode polls next week from Sunday 12:00, when the
+    gym opens it during the afternoon. Fixed Sunday mode only starts
+    at the configured Sunday time, as the member asked.
     """
     dates = week_dates(now.date())
-    if now.weekday() == 6 and now.hour >= 12:
-        monday = dates[0] + timedelta(days=7)
-        dates = dates + [monday + timedelta(days=i) for i in range(7)]
+    if now.weekday() == 6:
+        start = time(12, 0)
+        if rule is not None and rule.sunday_mode == "fixed":
+            start = rule.sunday_time
+        if now.time() >= start:
+            monday = dates[0] + timedelta(days=7)
+            dates = dates + [monday + timedelta(days=i) for i in range(7)]
     return dates
 
 
-def poll_minutes(now, base_minutes):
-    """Poll faster on Sunday afternoon, when the new week opens."""
-    if now.weekday() == 6 and 12 <= now.hour < 23:
+SUNDAY_RETRY_MINUTES = 120
+
+
+def poll_minutes(now, base_minutes, rule=None):
+    """Poll faster while the new week is opening on Sunday.
+
+    Automatic mode: every 5 minutes Sunday 12:00-23:00. Fixed mode:
+    wake up at the configured time, then retry every 5 minutes for
+    two hours if the week has not opened yet.
+    """
+    base = max(5, int(base_minutes or 30))
+    if now.weekday() != 6:
+        return base
+    if rule is not None and rule.sunday_mode == "fixed":
+        target = datetime.combine(now.date(), rule.sunday_time, tzinfo=now.tzinfo)
+        if now < target:
+            until = int((target - now).total_seconds() // 60)
+            return max(1, min(base, until))
+        if now <= target + timedelta(minutes=SUNDAY_RETRY_MINUTES):
+            return 5
+        return base
+    if 12 <= now.hour < 23:
         return 5
-    return max(5, int(base_minutes or 30))
+    return base
+
+
+def sunday_fixed_failed(agendas, rule, manual_cancellations, now):
+    """Next-week targets still unbooked after the fixed-Sunday retries.
+
+    True only in fixed Sunday mode, once the two-hour retry window
+    has passed and a configured day next week is neither booked nor
+    waiting nor manually cancelled: the week probably never opened
+    or the class was not bookable, so the member gets one warning.
+    """
+    if not rule.enabled or rule.sunday_mode != "fixed" or now.weekday() != 6:
+        return False
+    target = datetime.combine(now.date(), rule.sunday_time, tzinfo=now.tzinfo)
+    if now <= target + timedelta(minutes=SUNDAY_RETRY_MINUTES):
+        return False
+    monday = now.date() + timedelta(days=1)
+    for offset in range(7):
+        day = monday + timedelta(days=offset)
+        wanted = rule.time_for(day.weekday())
+        agenda = agendas.get(day)
+        if wanted is None or agenda is None:
+            continue
+        if any(c.is_booked or c.waiting for c in agenda.classes):
+            continue
+        for gym_class in agenda.classes:
+            if gym_class.start != wanted:
+                continue
+            if cancelled_key(gym_class) in manual_cancellations:
+                continue
+            if gym_class.state not in (STATE_BOOKED, STATE_CHANGEABLE):
+                return True
+    return False
 
 
 def cancelled_key(gym_class):
@@ -93,7 +210,8 @@ def decide(agendas, rule, manual_cancellations, now):
         return []
     actions = []
     for day in sorted(agendas):
-        if day.weekday() not in rule.weekdays:
+        wanted = rule.time_for(day.weekday())
+        if wanted is None:
             continue
         # Already booked that day (any hour): automatic booking must
         # never move or duplicate a manual booking. A "Cambiable"
@@ -101,7 +219,7 @@ def decide(agendas, rule, manual_cancellations, now):
         if any(c.is_booked for c in agendas[day].classes):
             continue
         for gym_class in agendas[day].classes:
-            if gym_class.start != rule.at:
+            if gym_class.start != wanted:
                 continue
             if rule.activity and gym_class.activity.casefold() != rule.activity.casefold():
                 continue
@@ -124,12 +242,13 @@ def not_booked_targets(agendas, rule, manual_cancellations, now):
     """
     targets = []
     for day in sorted(agendas):
-        if day.weekday() not in rule.weekdays:
+        wanted = rule.time_for(day.weekday())
+        if wanted is None:
             continue
         if day not in (now.date(), now.date() + timedelta(days=1)):
             continue
         for gym_class in agendas[day].classes:
-            if gym_class.start != rule.at:
+            if gym_class.start != wanted:
                 continue
             if rule.activity and gym_class.activity.casefold() != rule.activity.casefold():
                 continue

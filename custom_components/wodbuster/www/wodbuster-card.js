@@ -27,7 +27,9 @@ const WB_I18N = {
     editorShowAttendees: "Show attendee photos",
     editorShowAuto: "Show automatic booking toggle",
     autoBooking: "Automatic booking",
-    autoHint: "Off: book by hand from this card. On: books your chosen time and weekdays when the week opens.",
+    autoHint: "Off: book by hand from this card. On: pre-books your schedule when the week opens. Edit it in the integration options.",
+    sundayAuto: "Sunday: automatic",
+    sundayFixed: "Sunday check {time}",
     error: "Something went wrong. Check Home Assistant notifications.",
     planCredits: "{n} credits left",
     planCreditsUntil: "{n} credits left · until {date}",
@@ -71,7 +73,9 @@ const WB_I18N = {
     editorShowAttendees: "Ver fotos de los apuntados",
     editorShowAuto: "Ver el interruptor de reserva automática",
     autoBooking: "Reserva automática",
-    autoHint: "Apagada: te apuntas a mano desde esta tarjeta. Encendida: reserva tu hora y días al abrir la semana.",
+    autoHint: "Apagada: te apuntas a mano desde esta tarjeta. Encendida: prerreserva tu horario al abrir la semana. Se edita en las opciones de la integración.",
+    sundayAuto: "Domingo: automático",
+    sundayFixed: "Revisión domingo {time}",
     error: "Algo ha fallado. Revisa las notificaciones de Home Assistant.",
     planCredits: "Te quedan {n} créditos",
     planCreditsUntil: "Te quedan {n} créditos · hasta el {date}",
@@ -131,6 +135,19 @@ function wbDefaultTime(classes, isToday, nowTime, autoTime) {
 function wbLang(hass) {
   const lang = (hass && hass.language) || "en";
   return WB_I18N[lang.slice(0, 2)] ? lang.slice(0, 2) : "en";
+}
+
+// Readable pre-booking summary beside the toggle, e.g. "L-V 14:15"
+// or "L 14:15 \u00b7 X 18:30", plus the Sunday check mode. Falls back
+// to building it from the raw attributes on older integrations.
+function wbAutoSummary(auto, lang, t) {
+  if (!auto) return "";
+  let summary = lang === "es" ? auto.summaryEs : auto.summaryEn;
+  if (!summary && auto.time) summary = String(auto.time).slice(0, 5);
+  const sunday = auto.sundayMode === "fixed" && auto.sundayTime
+    ? t.sundayFixed.replace("{time}", String(auto.sundayTime).slice(0, 5))
+    : t.sundayAuto;
+  return [summary, sunday].filter(Boolean).join(" \u00b7 ");
 }
 
 class WodBusterCard extends HTMLElement {
@@ -229,7 +246,13 @@ class WodBusterCard extends HTMLElement {
       if (state.attributes && state.attributes.wodbuster_auto_switch) {
         return { entityId, on: state.state === "on",
                  time: state.attributes.auto_time,
-                 weekdays: state.attributes.auto_weekdays };
+                 weekdays: state.attributes.auto_weekdays,
+                 mode: state.attributes.auto_mode,
+                 dayTimes: state.attributes.auto_day_times,
+                 sundayMode: state.attributes.sunday_mode,
+                 sundayTime: state.attributes.sunday_time,
+                 summaryEs: state.attributes.auto_summary_es,
+                 summaryEn: state.attributes.auto_summary_en };
       }
     }
     return null;
@@ -399,7 +422,7 @@ class WodBusterCard extends HTMLElement {
     const auto = this._config.show_auto_toggle === false ? null : this._autoSwitch();
     const autoRow = auto ? `
       <div class="auto">
-        <div class="auto-text"><span class="auto-label">${t.autoBooking}${auto.time ? ` · ${this._esc(String(auto.time).slice(0, 5))}` : ""}</span>
+        <div class="auto-text"><span class="auto-label">${t.autoBooking}${wbAutoSummary(auto, wbLang(this._hass), t) ? ` · ${this._esc(wbAutoSummary(auto, wbLang(this._hass), t))}` : ""}</span>
         <span class="auto-hint">${t.autoHint}</span></div>
         <button class="toggle ${auto.on ? "on" : ""}" data-action="auto-toggle"
           role="switch" aria-checked="${auto.on}" aria-label="${t.autoBooking}"
@@ -457,7 +480,16 @@ class WodBusterCard extends HTMLElement {
       // hour for that date survives refreshes.
       const times = [...new Set(selected.classes.map((c) => c.time))];
       const nowTime = `${String(today.getHours()).padStart(2, "0")}:${String(today.getMinutes()).padStart(2, "0")}`;
-      const autoTime = auto && auto.time ? String(auto.time).slice(0, 5) : null;
+      const autoTime = (() => {
+        if (!auto) return null;
+        if (auto.mode === "per_day" && auto.dayTimes && selected.date) {
+          const keys = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+          const key = keys[new Date(selected.date + "T12:00:00").getDay()];
+          const value = auto.dayTimes[key];
+          return value ? String(value).slice(0, 5) : null;
+        }
+        return auto.time ? String(auto.time).slice(0, 5) : null;
+      })();
       let selectedTime = this._userSelectedTime[selected.date];
       if (!times.includes(selectedTime)) {
         selectedTime = wbDefaultTime(

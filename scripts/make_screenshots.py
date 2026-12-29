@@ -97,7 +97,10 @@ HARNESS = """<!doctype html>
   states["switch.wodbuster_auto"] = {
     state: "off",
     attributes: { wodbuster_auto_switch: true, auto_time: "14:15:00",
-                  auto_weekdays: ["mon", "tue", "wed", "thu", "fri"] },
+                  auto_weekdays: ["mon", "tue", "wed", "thu", "fri"],
+                  auto_mode: "fixed", sunday_mode: "auto",
+                  auto_summary_es: "L-V 14:15",
+                  auto_summary_en: "Mon-Fri 14:15" },
   };
   states["sensor.wodbuster_credits"] = {
     state: "6",

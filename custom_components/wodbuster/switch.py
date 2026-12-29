@@ -15,6 +15,7 @@ from .const import (
     OPT_AUTO_TIME,
     OPT_AUTO_WEEKDAYS,
 )
+from .auto_book import AutoRule, auto_summary, migrated_day_times
 from .entity import WodBusterEntity
 
 
@@ -43,6 +44,12 @@ class AutoBookingSwitch(WodBusterEntity, SwitchEntity):
             "auto_time": options.get(OPT_AUTO_TIME, DEFAULT_AUTO_TIME),
             "auto_weekdays": options.get(
                 OPT_AUTO_WEEKDAYS, DEFAULT_AUTO_WEEKDAYS),
+            "auto_mode": options.get("auto_mode", "fixed"),
+            "auto_day_times": migrated_day_times(options),
+            "sunday_mode": options.get("sunday_mode", "auto"),
+            "sunday_time": str(options.get("sunday_time", "18:00"))[:5],
+            "auto_summary_es": auto_summary(AutoRule.from_options(options), "es"),
+            "auto_summary_en": auto_summary(AutoRule.from_options(options), "en"),
         }
 
     async def _async_set(self, enabled):

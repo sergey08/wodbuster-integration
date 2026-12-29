@@ -50,10 +50,14 @@ which can change without notice. Not affiliated with WodBuster.
   and classes that already started are dimmed and read-only: free slots
   show no "+" and cannot be tapped, and the booking services reject
   classes that already started.
-- Automatic booking at a time and on weekdays you choose, as soon as the
-  gym publishes the week. It polls more often on Sunday afternoon, when
-  many gyms open the new week, and joins the waiting list automatically
-  if your class is already full.
+- Automatic pre-booking in two modes: the same time on the weekdays
+  you mark, or a different time per day (a day left empty is off), as
+  soon as the gym publishes the week. The Sunday opening is caught
+  automatically during Sunday afternoon, or checked at a fixed Sunday
+  time you choose, retrying every 5 minutes for two hours and warning
+  you if it could not book. It joins the waiting list automatically
+  if your class is already full, and the card shows the schedule
+  beside the toggle, e.g. "Mon-Fri 14:15 · Sunday: automatic".
 - A class you cancel by hand is never re-booked automatically that day.
 - A warning when your automatic class is coming up and you are not booked.
 - Entities: one agenda sensor per weekday, next booking, bookings,
@@ -127,15 +131,20 @@ automatic-booking switch entity, or Configure).
 ## Options
 
 Automatic booking is off by default. Turn it on from the card toggle,
-the switch entity or Configure; Configure also sets the time, weekdays,
-automatic waiting list, attendee visibility, the not-booked warning and
-the polling interval (5 minutes on Sunday afternoon).
+the switch entity or Configure. Configure sets the pre-booking mode
+(same time on marked weekdays, or a time per day with empty meaning
+off; your existing time and weekdays carry over), the Sunday check
+(automatic on Sunday afternoon, or a fixed Sunday time with retries
+and a warning if it fails), the automatic waiting list, attendee
+visibility, the not-booked warning and the polling interval. The
+card toggle shows the current schedule; editing stays in Configure.
 
 ## Notes
 
 - Many gyms only allow booking the current week. The integration polls
   Monday to Sunday of the current week, plus next week from Sunday noon
-  so it can catch the opening.
+  in automatic mode, or from your fixed Sunday time in fixed mode, so
+  it can catch the opening.
 - Failed logins are limited by WodBuster. The integration logs in once
   and persists the remembered-device session in Home Assistant's
   private storage, per config entry, so restarting Home Assistant

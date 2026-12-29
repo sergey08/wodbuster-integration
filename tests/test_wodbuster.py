@@ -1220,3 +1220,108 @@ class MoveSafetyNetTest(unittest.TestCase):
         self.assertIn("se recupera la de las {from}", card)
         self.assertIn("cancelled first", card)
         self.assertIn("booking is restored", card)
+
+
+class PerDayAutoTest(unittest.TestCase):
+    def test_migration_keeps_fixed_schedule(self):
+        # Iván's stored options: Mon-Fri 14:15, no new keys yet.
+        options = {"auto_enabled": True, "auto_time": "14:15",
+                   "auto_weekdays": ["mon", "tue", "wed", "thu", "fri"]}
+        self.assertEqual(auto.migrated_day_times(options), {
+            "mon": "14:15", "tue": "14:15", "wed": "14:15",
+            "thu": "14:15", "fri": "14:15", "sat": "", "sun": ""})
+        rule = auto.AutoRule.from_options(options)
+        self.assertEqual(rule.mode, "fixed")
+        self.assertEqual(auto.auto_summary(rule, "es"), "L-V 14:15")
+        self.assertEqual(auto.auto_summary(rule, "en"), "Mon-Fri 14:15")
+
+    def test_per_day_books_each_day_at_its_time(self):
+        rule = auto.AutoRule.from_options({
+            "auto_enabled": True, "auto_mode": "per_day",
+            "auto_day_times": {"mon": "14:15", "wed": "18:30",
+                               "fri": "14:15"}})
+        self.assertEqual(auto.auto_summary(rule, "es"),
+                         "L 14:15 · X 18:30 · V 14:15")
+        now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)
+        agendas = {}
+        for i in range(7):
+            day = MONDAY + timedelta(days=i)
+            at = "18:30:00" if i == 2 else "14:15:00"
+            agendas[day] = agenda(day, at=at, class_id=30 + i)
+        actions = auto.decide(agendas, rule, set(), now)
+        self.assertEqual([a.gym_class.day.weekday() for a in actions],
+                         [0, 2, 4])
+        self.assertEqual([a.gym_class.start for a in actions],
+                         [time(14, 15), time(18, 30), time(14, 15)])
+
+    def test_per_day_off_day_and_manual_cancel(self):
+        rule = auto.AutoRule.from_options({
+            "auto_enabled": True, "auto_mode": "per_day",
+            "auto_day_times": {"mon": "14:15", "tue": ""}})
+        now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)
+        agendas = {MONDAY + timedelta(days=i): agenda(
+            MONDAY + timedelta(days=i), class_id=40 + i) for i in range(7)}
+        cancelled = {auto.cancelled_key(agenda(MONDAY).classes[0])}
+        self.assertEqual(auto.decide(agendas, rule, cancelled, now), [])
+        self.assertEqual(len(auto.decide(agendas, rule, set(), now)), 1)
+
+    def test_per_day_waitlist_and_warning(self):
+        rule = auto.AutoRule.from_options({
+            "auto_enabled": True, "auto_mode": "per_day",
+            "auto_day_times": {"mon": "14:15"}})
+        now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)
+        agendas = {MONDAY: agenda(MONDAY, state="Avisable", attendees=18)}
+        self.assertEqual([a.action for a in
+                          auto.decide(agendas, rule, set(), now)],
+                         ["waitlist_join"])
+        monday = datetime(2026, 12, 28, 9, 0, tzinfo=timezone.utc)
+        self.assertEqual(len(auto.not_booked_targets(
+            agendas, rule, set(), monday)), 1)
+
+    def test_card_shows_summary_and_sunday_mode(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        self.assertIn("wbAutoSummary", card)
+        self.assertIn("Revisión domingo {time}", card)
+        self.assertIn("Sunday check {time}", card)
+        self.assertIn("auto_summary_es", card)
+
+
+class SundayOpeningTest(unittest.TestCase):
+    def rule(self, **extra):
+        return auto.AutoRule.from_options(
+            {"auto_enabled": True, **extra})
+
+    def test_automatic_sunday_is_default(self):
+        rule = self.rule()
+        self.assertEqual(rule.sunday_mode, "auto")
+        sunday = datetime(2027, 1, 3, 17, 0, tzinfo=timezone.utc)
+        self.assertEqual(len(auto.agenda_dates(sunday, rule)), 14)
+        self.assertEqual(auto.poll_minutes(sunday, 30, rule), 5)
+
+    def test_fixed_sunday_waits_for_configured_time(self):
+        rule = self.rule(sunday_mode="fixed", sunday_time="19:30")
+        before = datetime(2027, 1, 3, 17, 0, tzinfo=timezone.utc)
+        at_time = datetime(2027, 1, 3, 19, 30, tzinfo=timezone.utc)
+        self.assertEqual(len(auto.agenda_dates(before, rule)), 7)
+        self.assertEqual(len(auto.agenda_dates(at_time, rule)), 14)
+        # Wake up at 19:30, then retry every 5 minutes for two hours.
+        self.assertEqual(auto.poll_minutes(
+            datetime(2027, 1, 3, 19, 20, tzinfo=timezone.utc), 30, rule), 10)
+        self.assertEqual(auto.poll_minutes(at_time, 30, rule), 5)
+        self.assertEqual(auto.poll_minutes(
+            datetime(2027, 1, 3, 21, 31, tzinfo=timezone.utc), 30, rule), 30)
+
+    def test_fixed_sunday_failure_warns_after_retries(self):
+        rule = self.rule(sunday_mode="fixed", sunday_time="18:00")
+        monday = date(2027, 1, 4)
+        agendas = {monday: agenda(monday, state="Finalizada")}
+        during = datetime(2027, 1, 3, 19, 0, tzinfo=timezone.utc)
+        after = datetime(2027, 1, 3, 20, 5, tzinfo=timezone.utc)
+        self.assertFalse(auto.sunday_fixed_failed(
+            agendas, rule, set(), during))
+        self.assertTrue(auto.sunday_fixed_failed(
+            agendas, rule, set(), after))
+        booked = {monday: agenda(monday, state="Borrable")}
+        self.assertFalse(auto.sunday_fixed_failed(
+            booked, rule, set(), after))

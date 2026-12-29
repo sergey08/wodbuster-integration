@@ -22,7 +22,8 @@
       "invalid_auth": "The email or password is incorrect: WodBuster rejected them. Check them before trying again, failed logins are limited.",
       "invalid_box": "That gym address is not valid. Type the gym name as in the app, or an address like mybox.wodbuster.com.",
       "box_not_found": "We could not find that gym. Type its name exactly as it appears in the app, its address, or leave it empty to detect it from your account.",
-      "cannot_connect": "Could not reach WodBuster, or it returned something unexpected. Try again in a few minutes; the Home Assistant log says which step failed."
+      "cannot_connect": "Could not reach WodBuster, or it returned something unexpected. Try again in a few minutes; the Home Assistant log says which step failed.",
+      "invalid_time": "Write the time as HH:MM, for example 14:15, or leave it empty to switch that day off."
     },
     "abort": {
       "already_configured": "This WodBuster account is already configured."
@@ -32,11 +33,21 @@
     "step": {
       "init": {
         "title": "WodBuster options",
-        "description": "Automatic booking signs you up at the chosen time on the chosen days, as soon as the week opens. A class you cancel by hand is never re-booked that day.",
+        "description": "Automatic booking signs you up at your chosen time when the week opens: either the same time on the weekdays you mark, or a different time per day (leave a day empty to switch it off). On Sunday the new week can be caught automatically during the afternoon, or checked at a fixed time you choose, retrying every 5 minutes for two hours and warning you if it could not book. A class you cancel by hand is never re-booked that day.",
         "data": {
           "auto_enabled": "Book automatically",
-          "auto_time": "Automatic booking time",
-          "auto_weekdays": "Automatic booking days",
+          "auto_mode": "Pre-booking mode",
+          "auto_time": "Same time (same-time mode)",
+          "auto_weekdays": "Weekdays (same-time mode)",
+          "auto_day_mon": "Monday time (per-day mode, empty = off)",
+          "auto_day_tue": "Tuesday time (empty = off)",
+          "auto_day_wed": "Wednesday time (empty = off)",
+          "auto_day_thu": "Thursday time (empty = off)",
+          "auto_day_fri": "Friday time (empty = off)",
+          "auto_day_sat": "Saturday time (empty = off)",
+          "auto_day_sun": "Sunday time (empty = off)",
+          "sunday_mode": "Sunday week-opening check",
+          "sunday_time": "Fixed Sunday check time",
           "auto_waitlist": "Join the waiting list automatically if full",
           "show_attendees": "Show who is signed up (names and photos)",
           "notify_not_booked": "Warn me if I am not signed up",
@@ -55,6 +66,18 @@
         "fri": "Friday",
         "sat": "Saturday",
         "sun": "Sunday"
+      }
+    },
+    "auto_mode": {
+      "options": {
+        "fixed": "Same time on marked weekdays",
+        "per_day": "Different time per day"
+      }
+    },
+    "sunday_mode": {
+      "options": {
+        "auto": "Automatic (Sunday afternoon)",
+        "fixed": "Fixed time on Sunday"
       }
     }
   },

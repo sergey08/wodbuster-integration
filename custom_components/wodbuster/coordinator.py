@@ -10,7 +10,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import WodBusterApi
-from .auto_book import AutoRule, agenda_dates, cancelled_key, decide, not_booked_targets, poll_minutes
+from .auto_book import (AutoRule, agenda_dates, cancelled_key, decide,
+                        not_booked_targets, poll_minutes, sunday_fixed_failed)
 from .const import DOMAIN, KNOWN_STATES
 from .errors import WodBusterError
 
@@ -73,11 +74,11 @@ class WodBusterCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         now = dt_util.now()
-        self.update_interval = timedelta(
-            minutes=poll_minutes(now, self.entry.options.get("poll_minutes", 30)))
+        self.update_interval = timedelta(minutes=poll_minutes(
+            now, self.entry.options.get("poll_minutes", 30), self.rule))
         agendas = {}
         try:
-            for day in agenda_dates(now):
+            for day in agenda_dates(now, self.rule):
                 agendas[day] = await self.api.async_load_day(day)
             services = await self.api.async_services()
             if self.gym_name is None:
@@ -101,6 +102,7 @@ class WodBusterCoordinator(DataUpdateCoordinator):
         if not self._auto_running:
             await self._async_auto_book(data, now)
         self._warn_not_booked(data, now)
+        self._warn_sunday_fixed(data, now)
         return data
 
     async def _async_auto_book(self, data, now):
@@ -136,7 +138,7 @@ class WodBusterCoordinator(DataUpdateCoordinator):
                         )
             # Refresh once so entities show the new state.
             agendas = {}
-            for day in agenda_dates(dt_util.now()):
+            for day in agenda_dates(dt_util.now(), self.rule):
                 agendas[day] = await self.api.async_load_day(day)
             data["agendas"] = agendas
             data["services"] = await self.api.async_services()
@@ -164,3 +166,24 @@ class WodBusterCoordinator(DataUpdateCoordinator):
                 title="WodBuster",
                 notification_id=f"{DOMAIN}_not_booked_{gym_class.day}_{gym_class.start:%H%M}",
             )
+
+
+    def _warn_sunday_fixed(self, data, now):
+        """One warning when the fixed Sunday check could not book."""
+        if not sunday_fixed_failed(data["agendas"], self.rule,
+                                   self.manual_cancellations, now):
+            return
+        key = f"sunday_{now.date()}"
+        if key in self._warned:
+            return
+        self._warned.add(key)
+        persistent_notification.async_create(
+            self.hass,
+            "The fixed Sunday check could not pre-book next week "
+            "(the week may not have opened yet). Check the card. / "
+            "La revisión fija del domingo no ha podido prerreservar "
+            "la semana que viene (puede que aún no haya abierto). "
+            "Revisa la tarjeta.",
+            title="WodBuster",
+            notification_id=f"{DOMAIN}_sunday_fixed_{now.date()}",
+        )
