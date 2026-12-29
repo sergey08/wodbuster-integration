@@ -91,10 +91,10 @@ async def book_replacing_same_day(api, agendas, target, *,
     """
     others = same_day_bookings(agendas, target, now)
     _LOGGER.debug(
-        "WodBuster move: book class %s on %s at %s, %d other "
+        "WodBuster move: book class %s on %s at %s (state %r), %d other "
         "same-day booking(s) to cancel after",
         target.id, target.day.isoformat(),
-        target.start.strftime("%H:%M"), len(others))
+        target.start.strftime("%H:%M"), target.state, len(others))
     if target.is_booked:
         _LOGGER.debug("WodBuster move: already booked, nothing to do")
         return {"booked": _summary(target), "moved_from": [],

@@ -43,6 +43,8 @@ const WB_I18N = {
     prevPhoto: "Previous photo",
     nextPhoto: "Next photo",
     places: "{booked}/{capacity} spots",
+    moveTo: "Move to this time",
+    unknownState: "WodBuster state \u201c{state}\u201d: booking is not offered here. Try the app.",
   },
   es: {
     title: "WodBuster",
@@ -84,6 +86,8 @@ const WB_I18N = {
     prevPhoto: "Foto anterior",
     nextPhoto: "Foto siguiente",
     places: "{booked}/{capacity} plazas",
+    moveTo: "Cambiar a esta hora",
+    unknownState: "Estado de WodBuster \u00ab{state}\u00bb: aqu\u00ed no se ofrece reserva. Prueba en la app.",
   },
 };
 
@@ -329,7 +333,7 @@ class WodBusterCard extends HTMLElement {
       if (window.confirm(question)) {
         this._call("cancel", gymClass, gymClass.full);
       }
-    } else if (!gymClass.full && gymClass.state === "Inscribible") {
+    } else if (!gymClass.full && (gymClass.state === "Inscribible" || gymClass.state === "Cambiable")) {
       const other = this._sameDayBooking(gymClass);
       if (other) {
         const question = t.moveConfirm
@@ -666,7 +670,7 @@ class WodBusterCard extends HTMLElement {
         if (past) {
           slots.push(`<div class="slot empty"></div>`);
         } else {
-          const clickable = c.state === "Inscribible" && !c.booked_by_me;
+          const clickable = (c.state === "Inscribible" || c.state === "Cambiable") && !c.booked_by_me;
           slots.push(`<div class="slot free" ${clickable ? `data-action="slot" data-date="${c.date}" data-class-id="${c.id}"` : ""}></div>`);
         }
       }
@@ -687,11 +691,21 @@ class WodBusterCard extends HTMLElement {
     } else if (c.full || c.state === "Avisable") {
       status = t.full;
       button = `<button class="action" data-action="waitlist_join" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.notifyMe}</button>`;
-    } else if (c.state === "Inscribible") {
+    } else if (c.state === "Inscribible" || c.state === "Cambiable") {
+      // "Cambiable": already booked at another hour that day, so
+      // this class is a move target. With no other booking that
+      // day it is a plain booking. Either way _onSlot confirms
+      // with both hours and the service books first, cancels
+      // after, so the member never ends up without a booking.
+      const other = this._sameDayBooking(c);
       status = `${c.free} ${t.free}`;
-      button = `<button class="action" data-action="book" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.book}</button>`;
+      button = `<button class="action" data-action="book" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${other ? t.moveTo : t.book}</button>`;
+    } else if (c.state) {
+      // Unknown future state with free spots: say so plainly
+      // instead of silently offering no action.
+      status = this._esc(t.unknownState.replace("{state}", c.state));
     } else {
-      status = this._esc(c.state || "");
+      status = "";
     }
     const names = showAttendees && attendees.length
       ? `<div class="foot"><span>${t.attendees}: ${attendees.map((a) => this._esc(a.name)).join(", ")}</span></div>`

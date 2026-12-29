@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import WodBusterApi
 from .auto_book import AutoRule, agenda_dates, cancelled_key, decide, not_booked_targets, poll_minutes
-from .const import DOMAIN
+from .const import DOMAIN, KNOWN_STATES
 from .errors import WodBusterError
 
 _LOGGER = logging.getLogger(__name__)
@@ -34,6 +34,7 @@ class WodBusterCoordinator(DataUpdateCoordinator):
         self.manual_cancellations = set()
         self._auto_running = False
         self._warned = set()
+        self._unknown_states_logged = set()
         self.gym_name = None
         super().__init__(
             hass, _LOGGER, name=DOMAIN,
@@ -84,6 +85,17 @@ class WodBusterCoordinator(DataUpdateCoordinator):
                 self.gym_name = await self.api.async_gym_name()
         except WodBusterError as err:
             raise UpdateFailed(str(err)) from err
+        for agenda in agendas.values():
+            for gym_class in agenda.classes:
+                if (gym_class.state not in KNOWN_STATES
+                        and gym_class.state not in self._unknown_states_logged):
+                    self._unknown_states_logged.add(gym_class.state)
+                    _LOGGER.warning(
+                        "WodBuster returned an unknown class state %r "
+                        "(%s %s); the card shows it as-is and offers no "
+                        "booking action for it",
+                        gym_class.state, gym_class.day,
+                        gym_class.start.strftime("%H:%M"))
         data = {"agendas": agendas, "services": services,
                 "gym_name": self.gym_name, "fetched_at": now}
         if not self._auto_running:

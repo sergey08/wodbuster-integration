@@ -837,3 +837,87 @@ class RepoFilesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChangeableStateTest(unittest.TestCase):
+    """Real state seen 2026-12-29: booked at 11:15, the 14:15 class
+    with free spots came back "Cambiable" and the card offered no
+    button. It is a move target, not a dead end."""
+
+    def test_model_flags_changeable(self):
+        target = _cls(9, "14:15", state="Cambiable", attendees=5)
+        self.assertTrue(target.is_changeable)
+        self.assertTrue(target.can_book_manually)
+        self.assertFalse(target.is_booked)
+        self.assertIn("Cambiable", const.KNOWN_STATES)
+
+    def test_move_into_changeable_books_first_then_cancels(self):
+        target = _cls(9, "14:15", state="Cambiable", attendees=5)
+        old = _cls(7, "11:15", state="Borrable")
+        fake = FakeApi({("book", "9"): {"correct": True},
+                        ("cancel", "7"): {"correct": True}})
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(target, old))}
+        result = asyncio.run(move.book_replacing_same_day(
+            fake, agendas, target, confirm_cancel=True))
+        self.assertEqual([c[0] for c in fake.calls], ["book", "cancel"])
+        self.assertEqual(result["moved_from"][0]["time"], "11:15")
+        self.assertEqual(result["booked"]["time"], "14:15")
+
+    def test_changeable_without_previous_booking_books_plain(self):
+        target = _cls(9, "14:15", state="Cambiable", attendees=5)
+        fake = FakeApi({("book", "9"): {"correct": True}})
+        agendas = {MONDAY: models.DayAgenda(day=MONDAY, classes=(target,))}
+        result = asyncio.run(move.book_replacing_same_day(
+            fake, agendas, target, confirm_cancel=False))
+        self.assertEqual([c[0] for c in fake.calls], ["book"])
+        self.assertEqual(result["moved_from"], [])
+
+    def test_card_offers_move_for_changeable(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(encoding="utf-8")
+        self.assertIn('moveTo: "Cambiar a esta hora"', card)
+        self.assertIn('moveTo: "Move to this time"', card)
+        self.assertIn(
+            'c.state === "Inscribible" || c.state === "Cambiable"', card)
+        self.assertIn("other ? t.moveTo : t.book", card)
+        # Unknown states explain themselves instead of silence.
+        self.assertIn("t.unknownState.replace", card)
+
+    def test_auto_never_moves_manual_booking_via_changeable(self):
+        rule = auto.AutoRule(enabled=True, at=time(14, 15),
+                             weekdays=(0, 1, 2, 3, 4), waitlist=True)
+        now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)
+        agendas = {}
+        for i in range(7):
+            day = MONDAY + timedelta(days=i)
+            target = models.GymClass(
+                id=str(10 + i), day=day, start=time(14, 15),
+                activity="FULLBODY", capacity=18,
+                attendees=tuple(models.Attendee(str(j), f"P{j}")
+                                for j in range(5)),
+                state="Cambiable")
+            manual = models.GymClass(
+                id=str(50 + i), day=day, start=time(11, 15),
+                activity="PIERNA", capacity=20, state="Borrable")
+            agendas[day] = models.DayAgenda(
+                day=day, classes=(manual, target))
+        self.assertEqual(auto.decide(agendas, rule, set(), now), [])
+        # And no "not booked" warning for a Cambiable target either.
+        monday_morning = datetime(2026, 12, 28, 9, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            auto.not_booked_targets(agendas, rule, set(), monday_morning),
+            [])
+
+    def test_auto_skips_day_already_booked_at_another_hour(self):
+        rule = auto.AutoRule(enabled=True, at=time(14, 15),
+                             weekdays=(0,), waitlist=True)
+        now = datetime(2026, 12, 27, 17, 0, tzinfo=timezone.utc)
+        target = models.GymClass(
+            id="10", day=MONDAY, start=time(14, 15), activity="FULLBODY",
+            capacity=18, state="Inscribible")
+        manual = models.GymClass(
+            id="50", day=MONDAY, start=time(11, 15), activity="PIERNA",
+            capacity=20, state="Borrable")
+        agendas = {MONDAY: models.DayAgenda(
+            day=MONDAY, classes=(manual, target))}
+        self.assertEqual(auto.decide(agendas, rule, set(), now), [])

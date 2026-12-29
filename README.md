@@ -1,12 +1,14 @@
 # WodBuster for Home Assistant
 
-**Version 0.2.0-beta.3** — beta (stable: 0.1.1). Sign-in, agenda,
+**Version 0.2.0-beta.4** — beta (stable: 0.1.1). Sign-in, agenda,
 card, manual booking, cancelling and moving to another hour validated
 against a real account. Tapping an attendee photo shows it enlarged
-with their name (validated), and this beta adds left/right arrows to
-move between the attendees of the same class plus the booked/total
-spots next to the class time. This beta only changes the
-icon: a neon W with lime discs at the ends, like a barbell. Automatic booking, the Sunday opening and
+with their name (validated), with left/right arrows to move between
+the attendees of the same class plus the booked/total spots next to
+the class time. This beta fixes the real WodBuster "Cambiable" state:
+when you are already booked at another hour that day, a class with
+free spots now offers "Move to this time" instead of no button.
+Automatic booking, the Sunday opening and
 the waiting list are implemented but not yet validated against a real
 Sunday opening.
 
@@ -33,7 +35,9 @@ which can change without notice. Not affiliated with WodBuster.
 - Book or cancel any class from the bundled card by tapping a free slot.
   Booking another hour the same day moves your booking: the new class
   is booked first and the previous one cancelled only after, so a
-  failure never leaves you without a booking. A full class offers the
+  failure never leaves you without a booking. Classes WodBuster marks
+  "Cambiable" (you are booked at another hour that day) show a
+  "Move to this time" button and tappable free slots. A full class offers the
   waiting list while keeping your existing booking.
   Full classes get a "Notify me" button for the waiting list. Past days
   and classes that already started are dimmed and read-only: free slots

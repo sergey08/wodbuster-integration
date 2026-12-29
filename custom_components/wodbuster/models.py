@@ -51,6 +51,15 @@ class GymClass:
         return self.state == "Inscribible"
 
     @property
+    def is_changeable(self):
+        """Booked at another hour that day: moving here is allowed."""
+        return self.state == "Cambiable"
+
+    @property
+    def can_book_manually(self):
+        return self.state in ("Inscribible", "Cambiable")
+
+    @property
     def is_full_state(self):
         return self.state == "Avisable"
 

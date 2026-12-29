@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from .const import STATE_BOOKABLE, STATE_BOOKED, STATE_FINISHED, STATE_FULL, WEEKDAY_KEYS
+from .const import (STATE_BOOKABLE, STATE_BOOKED, STATE_CHANGEABLE,
+                    STATE_FINISHED, STATE_FULL, WEEKDAY_KEYS)
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,11 @@ def decide(agendas, rule, manual_cancellations, now):
     for day in sorted(agendas):
         if day.weekday() not in rule.weekdays:
             continue
+        # Already booked that day (any hour): automatic booking must
+        # never move or duplicate a manual booking. A "Cambiable"
+        # target means exactly that situation, so it never acts.
+        if any(c.is_booked for c in agendas[day].classes):
+            continue
         for gym_class in agendas[day].classes:
             if gym_class.start != rule.at:
                 continue
@@ -120,7 +126,8 @@ def not_booked_targets(agendas, rule, manual_cancellations, now):
                 continue
             if rule.activity and gym_class.activity.casefold() != rule.activity.casefold():
                 continue
-            if gym_class.state in (STATE_BOOKED, STATE_FINISHED) or gym_class.waiting:
+            if gym_class.state in (STATE_BOOKED, STATE_CHANGEABLE,
+                                   STATE_FINISHED) or gym_class.waiting:
                 continue
             if datetime.combine(day, gym_class.start, tzinfo=now.tzinfo) <= now:
                 continue

@@ -5,6 +5,20 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.2.0-beta.4 (2026-12-29)
+
+Beta: corrección del estado real «Cambiable» de WodBuster, visto en
+real cuando ya estás apuntado a otra hora ese día y la clase tiene
+plazas libres: la tarjeta no ofrecía botón ni huecos pulsables.
+Ahora muestra «Cambiar a esta hora» y huecos libres pulsables, con
+el flujo de movimiento existente (confirmación con las dos horas,
+reservar primero la nueva, verificar y borrar la anterior; nunca
+sin reserva). Sin reserva previa ese día, botón «Apuntarme» normal.
+Un estado desconocido con plazas libres se explica en la tarjeta y
+se registra en el log una vez, sin datos personales. La automática
+nunca mueve ni duplica una reserva manual existente: si ya estás
+apuntado ese día, no actúa.
+
 ## 0.2.0-beta.3 (2026-12-29)
 
 Beta: icono nuevo elegido por Iván entre seis opciones, en el estilo

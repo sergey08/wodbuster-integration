@@ -26,3 +26,11 @@ STATE_BOOKABLE = "Inscribible"
 STATE_BOOKED = "Borrable"
 STATE_FULL = "Avisable"
 STATE_FINISHED = "Finalizada"
+# Seen in real use (2026-12-29): the member is already booked at
+# another hour that day, so this class can be moved into, not booked
+# plain. wodbuster-cli does not document it.
+STATE_CHANGEABLE = "Cambiable"
+KNOWN_STATES = frozenset({
+    "", STATE_BOOKABLE, STATE_BOOKED, STATE_FULL, STATE_FINISHED,
+    STATE_CHANGEABLE,
+})
