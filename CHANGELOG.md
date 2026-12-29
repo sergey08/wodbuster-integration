@@ -5,6 +5,18 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.3.0 (2026-12-29)
+
+Estable, validada en real por Iván («Pinta bien. Libera»).
+Prerreserva en dos modos, «Misma hora» con días marcados o «Por
+días» con hora y marca de prerreservar por día, configurable
+desde la tarjeta con el panel Configurar junto al interruptor y
+reflejada en las opciones de la integración. Revisión de la
+apertura de semana el domingo automática u hora fija con
+reintentos y aviso. Resumen del horario junto al interruptor.
+El combo de horas del panel ya no se cierra al abrirlo. Captura
+sin gente reutilizada: Chromium sigue fallando en este entorno.
+
 ## 0.3.0-beta.3 (2026-12-29)
 
 Beta: corrección del panel de prerreserva tras probarlo Iván. El
