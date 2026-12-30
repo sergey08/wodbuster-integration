@@ -13,7 +13,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+import aiohttp
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.storage import Store
 
 from .api import WodBusterApi
@@ -436,7 +437,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await _async_register_lovelace_resource(
         hass, hass.data.get(f"{DOMAIN}_card_url", CARD_URL))
     api = WodBusterApi(
-        async_get_clientsession(hass),
+        # Own session with a dummy jar per entry: the shared HA
+        # session would mix cookies between two accounts of the
+        # same gym. The auth cookie travels in explicit headers.
+        async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar()),
         entry.data[CONF_EMAIL],
         entry.data[CONF_PASSWORD],
         entry.data.get(CONF_BOX),

@@ -6,6 +6,7 @@ from datetime import timedelta
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -13,7 +14,7 @@ from .api import WodBusterApi
 from .auto_book import (AutoRule, agenda_dates, cancelled_key, decide,
                         not_booked_targets, poll_minutes, sunday_fixed_failed)
 from .const import DOMAIN, KNOWN_STATES
-from .errors import WodBusterError
+from .errors import LoginRejected, WodBusterError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -84,6 +85,11 @@ class WodBusterCoordinator(DataUpdateCoordinator):
             if self.gym_name is None:
                 # Card header label; a failed probe just retries next poll.
                 self.gym_name = await self.api.async_gym_name()
+        except LoginRejected as err:
+            # Stop polling with a rejected password: HA starts the
+            # reauth flow instead of burning login attempts.
+            raise ConfigEntryAuthFailed(
+                "WodBuster rejected the email or password") from err
         except WodBusterError as err:
             raise UpdateFailed(str(err)) from err
         for agenda in agendas.values():

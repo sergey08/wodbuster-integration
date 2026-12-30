@@ -16,6 +16,13 @@
         "data": {
           "box": "Gimnasio"
         }
+      },
+      "reauth_confirm": {
+        "title": "Vuelve a iniciar sesión",
+        "description": "WodBuster ha rechazado la contraseña guardada y el sondeo se ha detenido en vez de reintentar. Escribe la contraseña actual de esta cuenta.",
+        "data": {
+          "password": "Contraseña"
+        }
       }
     },
     "error": {
@@ -26,7 +33,8 @@
       "invalid_time": "Escribe la hora como HH:MM, por ejemplo 14:15, o déjala vacía para apagar ese día."
     },
     "abort": {
-      "already_configured": "Esta cuenta de WodBuster ya está configurada."
+      "already_configured": "Esta cuenta de WodBuster ya está configurada.",
+      "reauth_successful": "Sesión restablecida."
     }
   },
   "options": {

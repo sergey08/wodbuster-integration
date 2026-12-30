@@ -1635,3 +1635,149 @@ console.log(JSON.stringify({{accounts: accounts.map(
                      "Ver fotos y nombres de los apuntados",
                      "Show attendee photos and names"):
             self.assertIn(text, card)
+
+
+class FrenckReviewTest(unittest.TestCase):
+    """Regressions for the catalog review of 2026-12-30."""
+
+    def test_session_per_entry_dummy_cookie_jar(self):
+        # Two accounts of one gym must not share cookies through
+        # the shared HA session.
+        for name in ("__init__.py", "config_flow.py"):
+            src = (PKG / name).read_text(encoding="utf-8")
+            self.assertNotIn("async_get_clientsession", src, name)
+            self.assertIn("async_create_clientsession", src, name)
+            self.assertIn("cookie_jar=aiohttp.DummyCookieJar()", src, name)
+
+    def test_rejected_password_stops_polling_and_reauths(self):
+        coord = (PKG / "coordinator.py").read_text(encoding="utf-8")
+        self.assertIn("except LoginRejected", coord)
+        self.assertIn("raise ConfigEntryAuthFailed", coord)
+        flow = (PKG / "config_flow.py").read_text(encoding="utf-8")
+        self.assertIn("async def async_step_reauth(", flow)
+        self.assertIn("async def async_step_reauth_confirm(", flow)
+        self.assertIn("async_update_reload_and_abort", flow)
+        for rel in ("strings.json", "translations/en.json",
+                    "translations/es.json"):
+            data = json.loads((PKG / rel).read_text(encoding="utf-8"))
+            self.assertIn("reauth_confirm", data["config"]["step"], rel)
+            self.assertIn("reauth_successful", data["config"]["abort"], rel)
+
+    def test_card_escapes_attribute_values_in_html(self):
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        for raw in ('data-date="${c.date}"', 'data-class-id="${c.id}"',
+                    'data-date="${d.date}"', 'data-time="${time}"',
+                    'value="${time}"', 'value="${draft.sundayTime}"',
+                    "status = `${c.free}"):
+            self.assertNotIn(raw, card, raw)
+        for escaped in ("this._esc(c.date)", "this._esc(c.id)",
+                        "this._esc(d.date)", "this._esc(time)",
+                        "this._esc(draft.sundayTime)", "this._esc(c.free)",
+                        "this._esc(t.places.replace"):
+            self.assertIn(escaped, card, escaped)
+
+    def test_book_form_has_stable_identity_and_true_move_order(self):
+        services = (PKG / "services.yaml").read_text(encoding="utf-8")
+        book = services.split("\ncancel:")[0]
+        self.assertIn("\n    time:", book)
+        self.assertIn("\n    activity:", book)
+        self.assertIn("cancelled first", book)
+        self.assertNotIn("new booking is made first", services)
+
+    def test_session_renewal_keeps_class_id(self):
+        # _get_json retry after re-login refreshes only the member
+        # token; the booking "id" is the class id.
+        src = (PKG / "api.py").read_text(encoding="utf-8")
+        self.assertIn('k == "idu"', src)
+        self.assertNotIn('k in ("idu", "id")', src)
+
+    def test_timeouts_caught_as_unreachable(self):
+        src = (PKG / "api.py").read_text(encoding="utf-8")
+        # The three sites the review pointed at: box detection,
+        # login steps and the JSON handlers.
+        self.assertEqual(
+            src.count("except (aiohttp.ClientError, TimeoutError)"), 3)
+        self.assertNotIn("except aiohttp.ClientError as err:", src)
+
+    def test_readme_version_matches_manifest(self):
+        manifest = json.loads(
+            (PKG / "manifest.json").read_text(encoding="utf-8"))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"Version {manifest['version']}", readme)
+
+
+class _FakeResponse:
+    def __init__(self, status=200, body=b"{}", media="application/json"):
+        self.status = status
+        self._body = body
+        self.headers = {"Content-Type": media}
+        self.cookies = {}
+
+    async def read(self):
+        return self._body
+
+    async def text(self, errors="replace"):
+        return self._body.decode("utf-8", errors)
+
+
+class _FakeSession:
+    """Records params; first answer can expire the session."""
+
+    def __init__(self, expire_first=False, timeout=False):
+        self.calls = []
+        self.expire_first = expire_first
+        self.timeout = timeout
+
+    async def get(self, url, params=None, **kwargs):
+        self.calls.append(dict(params or {}))
+        if self.timeout:
+            raise TimeoutError
+        if self.expire_first and len(self.calls) == 1:
+            return _FakeResponse(
+                body=b"<html>401.2</html>", media="text/html")
+        return _FakeResponse(body=b'{"ok": true}')
+
+
+class SessionRenewalBehaviourTest(unittest.TestCase):
+    def setUp(self):
+        # aiohttp ships with HA, not with the offline test env.
+        if api.aiohttp is None:
+            stub = types.SimpleNamespace(
+                ClientError=type("ClientError", (Exception,), {}),
+                ClientTimeout=lambda total=None: total)
+            api.aiohttp = stub
+            self.addCleanup(setattr, api, "aiohttp", None)
+
+    def _api(self, session):
+        client = api.WodBusterApi(
+            session, "member@example.com", "secret",
+            "mybox.wodbuster.com")
+        client._auth = "old-auth"
+        client._idu = "old-idu"
+        return client
+
+    def test_class_id_survives_session_renewal(self):
+        session = _FakeSession(expire_first=True)
+        client = self._api(session)
+
+        async def relogin():
+            client._auth = "new-auth"
+            client._idu = "new-idu"
+            return client.box
+
+        client.async_login = relogin
+        result = asyncio.run(client._get_json(
+            "/athlete/handlers/Calendario_Inscribir.ashx",
+            {"id": "class-token", "idu": "old-idu", "ticks": "1"}))
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(len(session.calls), 2)
+        # Class id untouched, member token refreshed.
+        self.assertEqual(session.calls[1]["id"], "class-token")
+        self.assertEqual(session.calls[1]["idu"], "new-idu")
+
+    def test_timeout_becomes_unreachable_not_raw(self):
+        client = self._api(_FakeSession(timeout=True))
+        with self.assertRaises(errors.Unreachable):
+            asyncio.run(client._get_json(
+                "/athlete/handlers/LoadClass.ashx", {"idu": "old-idu"}))

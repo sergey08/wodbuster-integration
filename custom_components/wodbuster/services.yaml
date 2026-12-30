@@ -2,9 +2,11 @@ book:
   name: Book a class
   description: >-
     Sign up for a WodBuster class. If you are already booked into
-    another class that day, the new booking is made first and the
-    previous one cancelled after, so you are never left without a
-    booking; the response says what was moved.
+    another class that day, WodBuster rejects a second booking, so
+    the previous booking is cancelled first (after checking the new
+    class still has free spots on a fresh agenda), the new class is
+    booked immediately, and the previous one is re-booked at once if
+    the new booking fails; the response says the verified state.
   fields:
     class_id:
       name: Class ID
@@ -18,6 +20,18 @@ book:
       required: true
       selector:
         date:
+    time:
+      name: Time
+      description: >-
+        Class start time (HH:MM). Stable identity with activity:
+        the class ID token rotates on every agenda load.
+      selector:
+        text:
+    activity:
+      name: Activity
+      description: Activity name, as shown in the agenda.
+      selector:
+        text:
     confirm:
       name: Confirm
       description: >-

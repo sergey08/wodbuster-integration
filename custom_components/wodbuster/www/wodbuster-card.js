@@ -514,7 +514,7 @@ class WodBusterCard extends HTMLElement {
         ? `<option value="" ${value ? "" : "selected"}>${t.dayOff}</option>`
         : "";
       return off + options.map((time) =>
-        `<option value="${time}" ${time === value ? "selected" : ""}>${time}</option>`
+        `<option value="${this._esc(time)}" ${time === value ? "selected" : ""}>${this._esc(time)}</option>`
       ).join("");
     };
     const modeButtons = `
@@ -561,7 +561,7 @@ class WodBusterCard extends HTMLElement {
       </div>
       ${draft.sundayMode === "fixed" ? `
       <label class="auto-field"><span>${t.fixedTime}</span>
-        <input type="time" data-auto-field="sundayTime" value="${draft.sundayTime}">
+        <input type="time" data-auto-field="sundayTime" value="${this._esc(draft.sundayTime)}">
       </label>
       <div class="auto-hint">${t.sundayFixedHint}</div>` : ""}
       ${this._autoError ? `<div class="auto-error">${this._esc(this._autoError)}</div>` : ""}
@@ -743,18 +743,18 @@ class WodBusterCard extends HTMLElement {
       const bits = [];
       if (plan.plan_name) bits.push(this._esc(plan.plan_name));
       if (plan.credits != null && plan.credits > 0) {
-        bits.push(plan.expires
+        bits.push(this._esc(plan.expires
           ? t.planCreditsUntil.replace("{n}", plan.credits).replace("{date}", fmtDate(plan.expires))
-          : t.planCredits.replace("{n}", plan.credits));
+          : t.planCredits.replace("{n}", plan.credits)));
       } else if (plan.expires) {
-        bits.push(t.planUntil.replace("{date}", fmtDate(plan.expires)));
+        bits.push(this._esc(t.planUntil.replace("{date}", fmtDate(plan.expires))));
       }
       if (plan.next_payment) {
-        bits.push(t.planNextPayment.replace("{date}", fmtDate(plan.next_payment)));
+        bits.push(this._esc(t.planNextPayment.replace("{date}", fmtDate(plan.next_payment))));
       }
       if (plan.direct_debit) bits.push(t.planDirectDebit);
       if (plan.courtesy_days) {
-        bits.push(t.planCourtesy.replace("{n}", plan.courtesy_days));
+        bits.push(this._esc(t.planCourtesy.replace("{n}", plan.courtesy_days)));
       }
       if (bits.length) planLine = `<div class="plan">${bits.join(" · ")}</div>`;
     }
@@ -801,7 +801,7 @@ class WodBusterCard extends HTMLElement {
         const atHour = selected.classes.filter((c) => c.time === time);
         const booked = atHour.some((c) => c.booked_by_me);
         const past = atHour.every((c) => this._isPast(c));
-        return `<button class="day hour ${time === selectedTime ? "selected" : ""} ${past ? "past" : ""}" data-time="${time}">${time}${booked ? " ●" : ""}</button>`;
+        return `<button class="day hour ${time === selectedTime ? "selected" : ""} ${past ? "past" : ""}" data-time="${this._esc(time)}">${this._esc(time)}${booked ? " ●" : ""}</button>`;
       }).join("")}</div>`;
       body = selected.classes
         .filter((c) => c.time === selectedTime)
@@ -924,7 +924,7 @@ class WodBusterCard extends HTMLElement {
         ${planLine}
         ${autoRow}
         <div class="days">
-          ${days.map((d) => `<button class="day ${d.date === this._selectedDate ? "selected" : ""} ${d.date === todayIso ? "today" : ""} ${d.date < todayIso ? "past" : ""}" data-date="${d.date}">${dayLabel(d.date)}</button>`).join("")}
+          ${days.map((d) => `<button class="day ${d.date === this._selectedDate ? "selected" : ""} ${d.date === todayIso ? "today" : ""} ${d.date < todayIso ? "past" : ""}" data-date="${this._esc(d.date)}">${this._esc(dayLabel(d.date))}</button>`).join("")}
         </div>
         ${hourTabs}
         ${body}
@@ -1090,7 +1090,7 @@ class WodBusterCard extends HTMLElement {
           const inner = person.photo
             ? `<img src="${this._esc(person.photo)}" alt="${this._esc(person.name)}" loading="lazy">`
             : `<div class="initials">${this._esc(person.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase())}</div>`;
-          slots.push(`<button type="button" class="slot attendee" title="${this._esc(person.name)}" aria-label="${label}" data-action="attendee" data-date="${c.date}" data-class-id="${c.id}" data-attendee-index="${i}">${inner}</button>`);
+          slots.push(`<button type="button" class="slot attendee" title="${this._esc(person.name)}" aria-label="${label}" data-action="attendee" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}" data-attendee-index="${i}">${inner}</button>`);
         } else {
           slots.push(`<div class="slot"><div class="initials">•</div></div>`);
         }
@@ -1099,7 +1099,7 @@ class WodBusterCard extends HTMLElement {
           slots.push(`<div class="slot empty"></div>`);
         } else {
           const clickable = (c.state === "Inscribible" || c.state === "Cambiable") && !c.booked_by_me;
-          slots.push(`<div class="slot free" ${clickable ? `data-action="slot" data-date="${c.date}" data-class-id="${c.id}"` : ""}></div>`);
+          slots.push(`<div class="slot free" ${clickable ? `data-action="slot" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}"` : ""}></div>`);
         }
       }
     }
@@ -1112,22 +1112,23 @@ class WodBusterCard extends HTMLElement {
         : t.finished;
     } else if (c.booked_by_me) {
       status = `<span class="status booked">${t.booked}</span>`;
-      button = `<button class="action secondary" data-action="cancel" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.cancel}</button>`;
+      button = `<button class="action secondary" data-action="cancel" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}" ${busy ? "disabled" : ""}>${t.cancel}</button>`;
     } else if (c.waiting) {
       status = t.waiting;
-      button = `<button class="action secondary" data-action="waitlist_leave" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.leaveWaitlist}</button>`;
+      button = `<button class="action secondary" data-action="waitlist_leave" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}" ${busy ? "disabled" : ""}>${t.leaveWaitlist}</button>`;
     } else if (c.full || c.state === "Avisable") {
       status = t.full;
-      button = `<button class="action" data-action="waitlist_join" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${t.notifyMe}</button>`;
+      button = `<button class="action" data-action="waitlist_join" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}" ${busy ? "disabled" : ""}>${t.notifyMe}</button>`;
     } else if (c.state === "Inscribible" || c.state === "Cambiable") {
       // "Cambiable": already booked at another hour that day, so
       // this class is a move target. With no other booking that
       // day it is a plain booking. Either way _onSlot confirms
-      // with both hours and the service books first, cancels
-      // after, so the member never ends up without a booking.
+      // with both hours; the service cancels first (WodBuster
+      // rejects a second booking that day), books the new class
+      // at once and re-books the previous one if that fails.
       const other = this._sameDayBooking(c);
-      status = `${c.free} ${t.free}`;
-      button = `<button class="action" data-action="book" data-date="${c.date}" data-class-id="${c.id}" ${busy ? "disabled" : ""}>${other ? t.moveTo : t.book}</button>`;
+      status = `${this._esc(c.free)} ${t.free}`;
+      button = `<button class="action" data-action="book" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}" ${busy ? "disabled" : ""}>${other ? t.moveTo : t.book}</button>`;
     } else if (c.state) {
       // Unknown future state with free spots: say so plainly
       // instead of silently offering no action.
@@ -1140,7 +1141,7 @@ class WodBusterCard extends HTMLElement {
       : "";
     return `
       <div class="class ${c.booked_by_me ? "booked" : ""} ${past ? "past" : ""}">
-        <div class="head"><span class="activity">${this._esc(c.activity)}</span><span class="head-right">${c.capacity ? `<span class="places">${t.places.replace("{booked}", c.booked).replace("{capacity}", c.capacity)}</span>` : ""}<span class="time">${this._esc(c.time)}</span></span></div>
+        <div class="head"><span class="activity">${this._esc(c.activity)}</span><span class="head-right">${c.capacity ? `<span class="places">${this._esc(t.places.replace("{booked}", c.booked).replace("{capacity}", c.capacity))}</span>` : ""}<span class="time">${this._esc(c.time)}</span></span></div>
         <div class="grid">${slots.join("")}</div>
         ${names}
         <div class="foot"><span>${status}</span>${button}</div>

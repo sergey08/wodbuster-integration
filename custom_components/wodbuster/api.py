@@ -741,7 +741,7 @@ class WodBusterApi:
             response = await client.get(
                 ROADTOBOX_URL, allow_redirects=False,
                 headers={"Cookie": f".WBAuth={auth}"})
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise Unreachable("platform is unreachable") from err
         self._check_challenge(response)
         auth = self._cookie(client.cookie_jar) or auth
@@ -816,7 +816,7 @@ class WodBusterApi:
                 # jar may not send a host-only cookie to a box subdomain.
                 response = await client.get(
                     target, allow_redirects=False, headers=headers)
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.warning(
                 "WodBuster %s failed: %s", step, type(err).__name__)
             raise Unreachable("platform is unreachable") from err
@@ -870,7 +870,7 @@ class WodBusterApi:
                          "Cookie": f".WBAuth={self._auth}"},
                 timeout=aiohttp.ClientTimeout(total=20))
             body_bytes = await response.read()
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, TimeoutError) as err:
             raise Unreachable("platform is unreachable") from err
         self._check_challenge(response)
         rotated = response.cookies.get(".WBAuth") if hasattr(response, "cookies") else None
@@ -887,7 +887,10 @@ class WodBusterApi:
                 await self._notify_session_changed()
                 await self.async_login()
                 # Params were built with the old idu; refresh it.
-                params = {k: (self._idu if k in ("idu", "id") else v)
+                # Only the member token is refreshed: "id" in a
+                # booking call is the class id and must stay as
+                # the caller sent it.
+                params = {k: (self._idu if k == "idu" else v)
                           for k, v in params.items()}
                 return await self._get_json(path, params, retry_login=False)
             raise SessionExpired("session expired")

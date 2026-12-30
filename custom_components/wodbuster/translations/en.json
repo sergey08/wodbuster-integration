@@ -16,6 +16,13 @@
         "data": {
           "box": "Gym"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in again",
+        "description": "WodBuster rejected the stored password, so polling stopped instead of retrying. Type the current password for this account.",
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -26,7 +33,8 @@
       "invalid_time": "Write the time as HH:MM, for example 14:15, or leave it empty to switch that day off."
     },
     "abort": {
-      "already_configured": "This WodBuster account is already configured."
+      "already_configured": "This WodBuster account is already configured.",
+      "reauth_successful": "Re-authentication successful."
     }
   },
   "options": {

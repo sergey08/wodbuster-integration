@@ -6,7 +6,8 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+import aiohttp
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import WodBusterApi
 from .const import (
@@ -37,7 +38,7 @@ class WodBusterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             password = user_input[CONF_PASSWORD]
             gym = (user_input.get(CONF_BOX) or "").strip()
             api = WodBusterApi(
-                async_get_clientsession(self.hass), email, password)
+                async_create_clientsession(self.hass, cookie_jar=aiohttp.DummyCookieJar()), email, password)
             try:
                 await api.async_resolve_gym(gym)
             except BoxNotFound:
@@ -100,7 +101,7 @@ class WodBusterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         email, password, choices = self._pending
         if user_input is not None:
             api = WodBusterApi(
-                async_get_clientsession(self.hass), email, password,
+                async_create_clientsession(self.hass, cookie_jar=aiohttp.DummyCookieJar()), email, password,
                 user_input[CONF_BOX])
             self._pending = None
             return await self._async_finish(api, email, password, {})
@@ -114,6 +115,38 @@ class WodBusterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     mode=selector.SelectSelectorMode.LIST)),
         })
         return self.async_show_form(step_id="choose_box", data_schema=schema)
+
+    async def async_step_reauth(self, entry_data=None):
+        # Password rejected while polling: HA opens this flow
+        # instead of the coordinator retrying the login.
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        errors = {}
+        entry = self._get_reauth_entry()
+        if user_input is not None:
+            email = entry.data[CONF_EMAIL]
+            password = user_input[CONF_PASSWORD]
+            api = WodBusterApi(
+                async_create_clientsession(
+                    self.hass, cookie_jar=aiohttp.DummyCookieJar()),
+                email, password, entry.data.get(CONF_BOX))
+            try:
+                await api.async_login()
+            except LoginRejected:
+                errors["base"] = "invalid_auth"
+            except WodBusterError:
+                errors["base"] = "cannot_connect"
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry, data={**entry.data, CONF_PASSWORD: password})
+        schema = vol.Schema({
+            vol.Required(CONF_PASSWORD): selector.TextSelector(
+                selector.TextSelectorConfig(
+                    type=selector.TextSelectorType.PASSWORD)),
+        })
+        return self.async_show_form(
+            step_id="reauth_confirm", data_schema=schema, errors=errors)
 
     @staticmethod
     @callback

@@ -5,6 +5,18 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.4.1-beta.1 (2026-12-30)
+
+Beta: las seis correcciones de la revisión de Frenck en la PR
+hacs/default#17502. Sesión propia por entrada con jar dummy,
+ConfigEntryAuthFailed y reautenticación ante contraseña
+rechazada, escapado HTML completo en la tarjeta, campos
+time/activity en la acción book y descripción del movimiento
+corregida, identificador de clase conservado al renovar sesión,
+timeouts capturados en los tres sitios señalados y versión del
+README actualizada. 119 tests offline. Notas solo en español,
+README solo en inglés.
+
 ## 0.4.0 (2026-12-29)
 
 Estable: varias cuentas y editor gráfico completo, validada por
