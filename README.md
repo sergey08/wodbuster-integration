@@ -78,27 +78,22 @@ never written to the Recorder. You can hide them in the options.
 
 ## Install
 
-WodBuster is **not in the Marketplace default catalogue yet** — it is
-submitted and awaiting review — so today it installs as a custom
-repository:
+WodBuster is in the Marketplace default catalogue, so there is no
+custom repository to add:
 
 1. In Home Assistant, open the **Marketplace** (HACS) from the sidebar.
-2. Open the **⋮** menu (top right) → **Custom repositories**.
-3. Paste this repository's address,
-   `https://github.com/sergey08/wodbuster-integration`, choose the
-   **Integration** category and click **Add**.
-4. Find **WodBuster** in the Marketplace list, open it and click
-   **Download**. To try a beta instead of the stable release, open the
-   **⋮** menu on its page first, enable **Show beta versions**, and
-   pick the beta in the version selector when downloading.
-5. **Restart Home Assistant** when it asks you to.
-6. Go to **Settings → Devices & services → Add integration**, search
+2. Search for **WodBuster**, open it and click **Download**. To try a
+   beta instead of the stable release, open the **⋮** menu on its page
+   first, enable **Show beta versions**, and pick the beta in the
+   version selector when downloading.
+3. **Restart Home Assistant** when it asks you to.
+4. Go to **Settings → Devices & services → Add integration**, search
    for **WodBuster** and sign in (next paragraph).
-7. Add the card to a dashboard (below).
+5. Add the card to a dashboard (below).
 
-Once it is accepted into the default catalogue, steps 2–3 disappear:
-you will just search for **WodBuster** in the Marketplace and download
-it. Everything after that stays the same.
+If the search does not find it yet, the catalogue data on your
+instance may still be catching up: update the Marketplace data from
+its **⋮** menu and search again later.
 
 Sign in with the email and password you use in the app. Leave the gym empty to
 detect it from your account, type its name exactly as it appears in the
