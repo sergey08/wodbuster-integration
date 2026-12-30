@@ -5,6 +5,18 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.4.2 (2026-12-30)
+
+Estable: segunda ronda de correcciones de Frenck en la PR
+hacs/default#17502 sobre la 0.4.1, validada por Iván el
+30-12-2026 («funciona») tras la beta.1. La reautenticación ya no
+reenvía la contraseña antigua, el inicio de sesión no se llama a
+sí mismo si la comprobación final es rechazada, el reintento de
+servicios usa el token de socio nuevo conservando el identificador
+de clase en reservas, y la hora local sale de dt_util.now() sin
+ZoneInfo en código async. README solo en inglés, notas solo en
+español.
+
 ## 0.4.2-beta.1 (2026-12-30)
 
 Beta: segunda ronda de correcciones de Frenck en la PR
