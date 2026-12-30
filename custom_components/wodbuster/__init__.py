@@ -2,8 +2,7 @@
 
 import json
 import logging
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 from pathlib import Path
 
 import voluptuous as vol
@@ -16,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 import aiohttp
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .api import WodBusterApi
 from .auto_book import AutoRule, auto_summary, validate_auto_config
@@ -240,7 +240,7 @@ def _register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(_not_found_message(
                 hass, day, call.data.get("time"),
                 call.data.get("activity")))
-        now = datetime.now(ZoneInfo(hass.config.time_zone))
+        now = dt_util.now()
         if gym_class.is_past(now):
             spanish = _spanish(hass)
             raise HomeAssistantError(
@@ -470,6 +470,12 @@ async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
     if coordinator is None:
         await hass.config_entries.async_reload(entry.entry_id)
+        return
+    if entry.data.get(CONF_PASSWORD) != coordinator.api._password:
+        # Reauth stored a new password: refreshing here would sign
+        # in once more with the rejected one the client still
+        # holds. The reload from the reauth flow rebuilds the
+        # client with the new password.
         return
     coordinator.async_update_listeners()
     await coordinator.async_request_refresh()

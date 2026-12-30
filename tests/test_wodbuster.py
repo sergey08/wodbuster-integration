@@ -1781,3 +1781,80 @@ class SessionRenewalBehaviourTest(unittest.TestCase):
         with self.assertRaises(errors.Unreachable):
             asyncio.run(client._get_json(
                 "/athlete/handlers/LoadClass.ashx", {"idu": "old-idu"}))
+
+
+class FrenckRound2Test(unittest.TestCase):
+    """Regressions for the second catalog review, 2026-12-30."""
+
+    def setUp(self):
+        if api.aiohttp is None:
+            stub = types.SimpleNamespace(
+                ClientError=type("ClientError", (Exception,), {}),
+                ClientTimeout=lambda total=None: total)
+            api.aiohttp = stub
+            self.addCleanup(setattr, api, "aiohttp", None)
+
+    def _api(self, session):
+        client = api.WodBusterApi(
+            session, "member@example.com", "secret",
+            "mybox.wodbuster.com")
+        client._auth = "old-auth"
+        client._idu = "old-idu"
+        return client
+
+    def test_listener_skips_refresh_after_password_change(self):
+        # Reauth stores the new password and reloads; the update
+        # listener must not refresh with the rejected password
+        # the loaded client still holds.
+        src = (PKG / "__init__.py").read_text(encoding="utf-8")
+        guard = src.index(
+            "entry.data.get(CONF_PASSWORD) != coordinator.api._password")
+        refresh = src.index("coordinator.async_request_refresh()", guard)
+        self.assertLess(guard, refresh)
+
+    def test_login_verification_never_recurses(self):
+        # The load at the end of async_login runs with
+        # retry_login=False: a 401.2 there ends in
+        # SessionExpired, without posting the password again.
+        src = (PKG / "api.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "async_load_day(date.today(), retry_login=False)", src)
+        session = _FakeSession(expire_first=True)
+        client = self._api(session)
+        logins = []
+
+        async def relogin():
+            logins.append(1)
+            return client.box
+
+        client.async_login = relogin
+        with self.assertRaises(errors.SessionExpired):
+            asyncio.run(client.async_load_day(
+                MONDAY, retry_login=False))
+        self.assertEqual(logins, [])
+        self.assertEqual(len(session.calls), 1)
+
+    def test_services_retry_uses_new_member_token(self):
+        # On SERVICES_PATH "id" is the member token, so the
+        # retry after re-login must carry the new one; the
+        # booking class id case is covered above.
+        session = _FakeSession(expire_first=True)
+        client = self._api(session)
+
+        async def relogin():
+            client._auth = "new-auth"
+            client._idu = "new-idu"
+            return client.box
+
+        client.async_login = relogin
+        result = asyncio.run(client._get_json(
+            api.SERVICES_PATH, {"id": "old-idu"}))
+        self.assertEqual(result, {"ok": True})
+        self.assertEqual(session.calls[1]["id"], "new-idu")
+
+    def test_no_zoneinfo_in_async_code(self):
+        for path in PKG.glob("*.py"):
+            src = path.read_text(encoding="utf-8")
+            self.assertNotIn("ZoneInfo", src, path.name)
+        init = (PKG / "__init__.py").read_text(encoding="utf-8")
+        self.assertIn("now = dt_util.now()", init)

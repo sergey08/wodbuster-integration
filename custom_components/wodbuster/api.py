@@ -654,7 +654,10 @@ class WodBusterApi:
             auth = self._cookie(jar) or auth
         self._auth = auth
         # Verify against a real handler before declaring success.
-        await self.async_load_day(date.today())
+        # No login retry on the verification load: if the fresh
+        # session is rejected, fail instead of posting the
+        # password again in a recursive login.
+        await self.async_load_day(date.today(), retry_login=False)
         _LOGGER.debug("WodBuster login verified for %s", self.box)
         await self._notify_session_changed()
         return self.box
@@ -886,12 +889,15 @@ class WodBusterApi:
                 self._idu = None
                 await self._notify_session_changed()
                 await self.async_login()
-                # Params were built with the old idu; refresh it.
-                # Only the member token is refreshed: "id" in a
-                # booking call is the class id and must stay as
-                # the caller sent it.
-                params = {k: (self._idu if k == "idu" else v)
-                          for k, v in params.items()}
+                # Params were built with the old member token;
+                # refresh it. "idu" always, and "id" only on the
+                # services call where it is the member token: in
+                # a booking call "id" is the class id and must
+                # stay as the caller sent it.
+                params = {
+                    k: (self._idu if k == "idu" or (
+                        k == "id" and path == SERVICES_PATH) else v)
+                    for k, v in params.items()}
                 return await self._get_json(path, params, retry_login=False)
             raise SessionExpired("session expired")
         if response.status != 200 or media not in ("text/json", "application/json"):
@@ -902,9 +908,11 @@ class WodBusterApi:
         except (ValueError, UnicodeDecodeError) as err:
             raise UnexpectedResponse("unreadable body") from err
 
-    async def async_load_day(self, day):
+    async def async_load_day(self, day, *, retry_login=True):
         await self._ensure_session()
-        body = await self._get_json(f"{HANDLERS_PATH}LoadClass.ashx", self._params(day))
+        body = await self._get_json(
+            f"{HANDLERS_PATH}LoadClass.ashx", self._params(day),
+            retry_login=retry_login)
         return parse_day(day, body)
 
     async def async_services(self):
