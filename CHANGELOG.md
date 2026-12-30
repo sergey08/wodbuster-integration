@@ -5,6 +5,17 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.4.1 (2026-12-30)
+
+Estable: las seis correcciones de la revisión de Frenck en la PR
+hacs/default#17502, validadas por Iván el 30-12-2026 («Todo
+correcto») tras la beta.1. Sesión propia por entrada, reautenticación
+ante contraseña rechazada, escapado HTML completo en la tarjeta,
+campos time/activity en la acción book con la descripción del
+movimiento corregida, identificador de clase conservado al renovar
+sesión y timeouts capturados. README solo en inglés, notas solo en
+español.
+
 ## 0.4.1-beta.1 (2026-12-30)
 
 Beta: las seis correcciones de la revisión de Frenck en la PR
