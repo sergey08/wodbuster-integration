@@ -66,6 +66,8 @@ class AgendaSensor(WodBusterEntity, SensorEntity):
             "date": self._day.isoformat(),
             "weekday": self._weekday,
             "published": agenda.published if agenda else False,
+            "waitlist_auto_book": self.coordinator.entry.options.get(
+                "waitlist_auto_book", True) is not False,
             "opens_in_seconds": agenda.opens_in_seconds if agenda else None,
             "classes": [c.as_dict(show_attendees=show)
                         for c in (agenda.classes if agenda else ())],

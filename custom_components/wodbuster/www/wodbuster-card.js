@@ -11,6 +11,7 @@ const WB_I18N = {
     finished: "Finished",
     booked: "You are booked",
     waiting: "On the waiting list",
+    waitingAuto: "On the waiting list · will book itself if a spot frees",
     full: "Full",
     free: "free spots",
     notifyMe: "Notify me",
@@ -79,6 +80,7 @@ const WB_I18N = {
     finished: "Finalizada",
     booked: "Estás apuntado",
     waiting: "En lista de espera",
+    waitingAuto: "En lista de espera · se apuntará sola si se libera una plaza",
     full: "Completa",
     free: "plazas libres",
     notifyMe: "Avísame",
@@ -338,6 +340,7 @@ class WodBusterCard extends HTMLElement {
         weekday: attrs.weekday,
         published: attrs.published !== false,
         classes: attrs.classes || [],
+        waitlistAutoBook: attrs.waitlist_auto_book !== false,
         gymName: attrs.gym_name || null,
         box: attrs.box || null,
       });
@@ -348,6 +351,7 @@ class WodBusterCard extends HTMLElement {
           weekday: attrs.weekday,
           published: attrs.next_published !== false,
           classes: attrs.next_classes || [],
+          waitlistAutoBook: attrs.waitlist_auto_book !== false,
           gymName: attrs.gym_name || null,
           box: attrs.box || null,
           nextWeek: true,
@@ -805,7 +809,7 @@ class WodBusterCard extends HTMLElement {
       }).join("")}</div>`;
       body = selected.classes
         .filter((c) => c.time === selectedTime)
-        .map((c) => this._classHtml(c, t, showAttendees)).join("");
+        .map((c) => this._classHtml(c, t, showAttendees, selected.waitlistAutoBook)).join("");
     }
     this.shadowRoot.innerHTML = `
       <style>
@@ -1076,7 +1080,7 @@ class WodBusterCard extends HTMLElement {
     return null;
   }
 
-  _classHtml(c, t, showAttendees) {
+  _classHtml(c, t, showAttendees, waitlistAutoBook) {
     const past = this._isPast(c);
     const attendees = showAttendees ? (c.attendees || []) : [];
     const slots = [];
@@ -1114,7 +1118,7 @@ class WodBusterCard extends HTMLElement {
       status = `<span class="status booked">${t.booked}</span>`;
       button = `<button class="action secondary" data-action="cancel" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}" ${busy ? "disabled" : ""}>${t.cancel}</button>`;
     } else if (c.waiting) {
-      status = t.waiting;
+      status = waitlistAutoBook === false ? t.waiting : t.waitingAuto;
       button = `<button class="action secondary" data-action="waitlist_leave" data-date="${this._esc(c.date)}" data-class-id="${this._esc(c.id)}" ${busy ? "disabled" : ""}>${t.leaveWaitlist}</button>`;
     } else if (c.full || c.state === "Avisable") {
       status = t.full;

@@ -1,6 +1,6 @@
 # WodBuster for Home Assistant
 
-**Version 0.4.2**. Sign-in, agenda, card, manual booking,
+**Version 0.5.0-beta.1** — prerelease; latest stable 0.4.2. Sign-in, agenda, card, manual booking,
 cancelling and moving to another hour validated against a real
 account. Tapping an attendee photo shows it enlarged with their
 name, with left/right arrows to move between the attendees of the
@@ -46,7 +46,18 @@ which can change without notice. Not affiliated with WodBuster.
   "Move to this time" button and tappable free slots — as does every
   other class that day once you hold a booking, whatever its state. A full class offers the
   waiting list while keeping your existing booking.
-  Full classes get a "Notify me" button for the waiting list. Past days
+  Full classes get a "Notify me" button for the waiting list. If a
+  spot frees in a class you are waiting for, the integration books
+  it directly at the next agenda check and warns you with a Home
+  Assistant notification, firing a `wodbuster_waitlist_booked`
+  event (entry, date, time, activity) for automations. If you
+  already hold another booking that day it never moves it on its
+  own -- which you chose last cannot be known -- so it warns that
+  a spot is free (`wodbuster_waitlist_spot_free`) and you decide
+  from the card. A rejection warns too
+  (`wodbuster_waitlist_failed`) and is not retried in a loop.
+  The card says so on the waiting class, leaving the list stays
+  manual, and the behaviour can be switched off in the options. Past days
   and classes that already started are dimmed and read-only: free slots
   show no "+" and cannot be tapped, and the booking services reject
   classes that already started.

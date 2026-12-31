@@ -57,6 +57,7 @@
           "sunday_mode": "Sunday week-opening check",
           "sunday_time": "Fixed Sunday check time",
           "auto_waitlist": "Join the waiting list automatically if full",
+          "waitlist_auto_book": "Take a freed spot automatically from the waiting list (and warn me)",
           "show_attendees": "Show who is signed up (names and photos)",
           "notify_not_booked": "Warn me if I am not signed up",
           "poll_minutes": "Check the agenda every (minutes)"

@@ -203,6 +203,8 @@ class WodBusterOptionsFlow(config_entries.OptionsFlow):
                 selector.TimeSelector(),
             vol.Required("auto_waitlist",
                          default=options.get("auto_waitlist", True)): bool,
+            vol.Required("waitlist_auto_book",
+                         default=options.get("waitlist_auto_book", True)): bool,
             vol.Required("show_attendees",
                          default=options.get("show_attendees", True)): bool,
             vol.Required("notify_not_booked",

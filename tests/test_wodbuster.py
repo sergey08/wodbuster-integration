@@ -1858,3 +1858,118 @@ class FrenckRound2Test(unittest.TestCase):
             self.assertNotIn("ZoneInfo", src, path.name)
         init = (PKG / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("now = dt_util.now()", init)
+
+
+waitlist = load("waitlist")
+
+
+def _wl_class(day=MONDAY, at=time(14, 15), activity="TORSO",
+              state="Inscribible", capacity=18, booked=17,
+              waiting=False, class_id="7"):
+    return models.GymClass(
+        id=class_id, day=day, start=at, activity=activity,
+        capacity=capacity,
+        attendees=tuple(models.Attendee(str(i), f"P{i}")
+                        for i in range(booked)),
+        state=state, waiting=waiting)
+
+
+def _wl_services(*bookings):
+    return models.ServicesInfo(bookings=tuple(bookings))
+
+
+class WaitlistGrabTest(unittest.TestCase):
+    NOW = datetime(2026, 12, 28, 9, 0, tzinfo=timezone.utc)
+
+    def test_free_spot_with_waiting_books(self):
+        # Spot freed: state flipped to bookable, agenda flag gone,
+        # services Espera still names date+time.
+        gym_class = _wl_class()
+        agendas = {MONDAY: models.DayAgenda(MONDAY, (gym_class,))}
+        services = _wl_services(
+            models.Booking("7", MONDAY, time(14, 15), waiting=True))
+        got = waitlist.decide_waitlist(agendas, services, self.NOW)
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0].action, "book")
+        self.assertIs(got[0].gym_class, gym_class)
+
+    def test_waiting_flag_alone_also_books(self):
+        gym_class = _wl_class(state="", waiting=True)
+        agendas = {MONDAY: models.DayAgenda(MONDAY, (gym_class,))}
+        got = waitlist.decide_waitlist(
+            agendas, _wl_services(), self.NOW)
+        self.assertEqual([c.action for c in got], ["book"])
+
+    def test_no_free_spot_nothing(self):
+        gym_class = _wl_class(state="Avisable", booked=18)
+        agendas = {MONDAY: models.DayAgenda(MONDAY, (gym_class,))}
+        services = _wl_services(
+            models.Booking("7", MONDAY, time(14, 15), waiting=True))
+        self.assertEqual(
+            waitlist.decide_waitlist(agendas, services, self.NOW),
+            [])
+
+    def test_not_waiting_nothing(self):
+        agendas = {MONDAY: models.DayAgenda(MONDAY, (_wl_class(),))}
+        self.assertEqual(
+            waitlist.decide_waitlist(
+                agendas, _wl_services(), self.NOW), [])
+
+    def test_rejection_no_loop_until_retry_window(self):
+        gym_class = _wl_class()
+        agendas = {MONDAY: models.DayAgenda(MONDAY, (gym_class,))}
+        services = _wl_services(
+            models.Booking("7", MONDAY, time(14, 15), waiting=True))
+        attempts = {gym_class.stable_key: self.NOW}
+        self.assertEqual(waitlist.decide_waitlist(
+            agendas, services, self.NOW + timedelta(minutes=5),
+            attempts=attempts), [])
+        later = waitlist.decide_waitlist(
+            agendas, services, self.NOW + timedelta(minutes=16),
+            attempts=attempts)
+        self.assertEqual([c.action for c in later], ["book"])
+
+    def test_other_booking_same_day_warns_never_moves(self):
+        waiting_class = _wl_class(state="Cambiable")
+        other = _wl_class(at=time(11, 15), activity="PIERNA",
+                          state="Borrable", class_id="9")
+        agendas = {MONDAY: models.DayAgenda(
+            MONDAY, (other, waiting_class))}
+        services = _wl_services(
+            models.Booking("7", MONDAY, time(14, 15), waiting=True))
+        got = waitlist.decide_waitlist(agendas, services, self.NOW)
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0].action, "notify_only")
+        self.assertEqual(got[0].others, (other,))
+
+    def test_disabled_option_and_past_class(self):
+        gym_class = _wl_class()
+        agendas = {MONDAY: models.DayAgenda(MONDAY, (gym_class,))}
+        services = _wl_services(
+            models.Booking("7", MONDAY, time(14, 15), waiting=True))
+        self.assertEqual(waitlist.decide_waitlist(
+            agendas, services, self.NOW, enabled=False), [])
+        past = datetime(2026, 12, 28, 15, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            waitlist.decide_waitlist(agendas, services, past), [])
+
+    def test_coordinator_books_warns_and_fires_event(self):
+        src = (PKG / "coordinator.py").read_text(encoding="utf-8")
+        self.assertIn("wodbuster_waitlist_booked", src)
+        self.assertIn("wodbuster_waitlist_spot_free", src)
+        self.assertIn("persistent_notification.async_create", src)
+        self.assertIn("decide_waitlist", src)
+        card = (PKG / "www" / "wodbuster-card.js").read_text(
+            encoding="utf-8")
+        self.assertIn("se apuntará sola si se libera una plaza",
+                      card)
+        self.assertIn("will book itself if a spot frees", card)
+        flow = (PKG / "config_flow.py").read_text(encoding="utf-8")
+        self.assertIn('"waitlist_auto_book"', flow)
+        for name in ("translations/es.json", "translations/en.json",
+                     "strings.json"):
+            data = json.loads((PKG / name).read_text(
+                encoding="utf-8"))
+            self.assertIn(
+                "waitlist_auto_book",
+                data["options"]["step"]["init"]["data"], name)

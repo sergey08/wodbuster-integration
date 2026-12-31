@@ -344,10 +344,11 @@ def _register_services(hass: HomeAssistant) -> None:
             "cancel": (f"Reserva de las {when} borrada",
                        f"Booking at {when} cancelled"),
             "waitlist_join": (
-                f"En lista de espera de las {when}; te avisarán "
-                "si queda una plaza libre",
-                f"On the waiting list for {when}; you will be "
-                "notified if a spot opens"),
+                f"En lista de espera de las {when}; si se libera "
+                "una plaza te apuntará sola y te avisará",
+                f"On the waiting list for {when}; if a spot "
+                "frees you will be booked automatically and "
+                "warned"),
             "waitlist_leave": (
                 f"Has salido de la lista de espera de las {when}",
                 f"You left the waiting list for {when}"),

@@ -57,6 +57,7 @@
           "sunday_mode": "Revisión de apertura el domingo",
           "sunday_time": "Hora fija de revisión el domingo",
           "auto_waitlist": "Entrar en lista de espera automáticamente si está llena",
+          "waitlist_auto_book": "Coger la plaza sola si se libera estando en lista de espera (y avisar)",
           "show_attendees": "Ver la gente apuntada (nombres y fotos)",
           "notify_not_booked": "Avísame si no estoy apuntado",
           "poll_minutes": "Consultar la agenda cada (minutos)"

@@ -5,6 +5,24 @@ Las notas de versión se publican solo en español (decisión de Iván,
 queda solo en inglés). Las entradas anteriores bilingües se conservan
 como histórico.
 
+## 0.5.0-beta.1 (2026-12-31)
+
+Beta: la lista de espera coge la plaza sola. Si estás en lista de
+espera de una clase y en un refresco de agenda queda una plaza
+libre, la integración te apunta directamente y te avisa con una
+notificación persistente en tu idioma (día, hora y actividad),
+disparando el evento `wodbuster_waitlist_booked` para
+automatizaciones. Con otra reserva ese día no la mueve sola,
+porque no se puede saber qué elegiste después: avisa de que hay
+plaza (`wodbuster_waitlist_spot_free`) y decides desde la
+tarjeta. Si WodBuster rechaza, avisa
+(`wodbuster_waitlist_failed`), verifica el estado en agenda
+fresca y no reintenta en bucle (espera de 15 minutos). La
+tarjeta lo enseña en la clase en espera, salir sigue siendo
+manual y se puede desactivar en las opciones; por defecto
+activado. 131 tests offline. Notas solo en español, README solo
+en inglés.
+
 ## 0.4.2 (2026-12-30)
 
 Estable: segunda ronda de correcciones de Frenck en la PR
