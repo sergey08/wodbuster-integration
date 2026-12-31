@@ -158,6 +158,37 @@ applies live, so Configure shows the same values and can also edit
 them, together with the automatic waiting list, attendee visibility,
 the not-booked warning and the polling interval.
 
+## Phone warning when a waiting-list spot is taken
+
+The integration already warns inside Home Assistant and fires
+`wodbuster_waitlist_booked`. To also get it on your phone, create
+an automation like this one and replace `notify.mobile_app_your_phone`
+with your own phone's notify service (Settings → Devices &
+services → your phone, or Developer tools → Actions, searching
+`notify.`):
+
+```yaml
+alias: "WodBuster: spot taken from the waiting list"
+triggers:
+  - trigger: event
+    event_type: wodbuster_waitlist_booked
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: WodBuster
+      message: >-
+        Spot taken from the waiting list:
+        {{ trigger.event.data.activity }} on
+        {{ trigger.event.data.date }} at
+        {{ trigger.event.data.time }}. You are booked.
+mode: single
+```
+
+The same shape works for `wodbuster_waitlist_spot_free` (a spot
+freed but you already hold another booking that day, so nothing
+was moved) and `wodbuster_waitlist_failed` (WodBuster rejected
+the booking).
+
 ## Notes
 
 - Many gyms only allow booking the current week. The integration polls
